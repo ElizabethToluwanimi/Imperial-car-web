@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   if (!b.email) return json({ error: 'This booking has no email address. Contact the customer by phone or WhatsApp.' }, 409);
 
   // 2. Mark paid + confirmed (idempotent: a second click does not change the confirmation time)
-  const update: Record<string, unknown> = { payment_status: 'paid', status: b.status === 'completed' ? 'completed' : 'confirmed' };
+  const update: Record<string, unknown> = { payment_status: 'paid', status: ['completed', 'on_hire'].includes(b.status) ? b.status : 'confirmed' };
   if (!b.payment_confirmed_at) update.payment_confirmed_at = new Date().toISOString();
   const amt = Number(amount_naira);
   if (amount_naira !== undefined && amount_naira !== null && amount_naira !== '') {

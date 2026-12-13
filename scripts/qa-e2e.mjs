@@ -253,6 +253,18 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   await p.click('[data-tab="bookings"]'); await p.waitForSelector('[data-open="LNK-DEMO-6PY3A"]');
   const rowTxt = await p.textContent('[data-open="LNK-DEMO-6PY3A"]');
   ok('admin (demo): confirm bank transfer and email customer', /Payments to check \(1\)/.test(alertTxt) && /Sample Customer D/.test(panelTxt) && /Paid/.test(rowTxt) && /Confirmed/.test(rowTxt) && /email sent to customer.d@example.com/.test(toastTxt), `${rowTxt.replace(/\s+/g, ' ')} | ${toastTxt.slice(0, 90)}`);
+  // hire tracker: send a car out, mark it returned
+  await p.click('[data-tab="hires"]'); await p.waitForSelector('.week');
+  const ht0 = await p.$$eval('.stat b', x => x.slice(0, 4).map(e => +e.textContent));
+  p.once('dialog', d => d.accept());
+  await p.click('[data-act="out"]'); await p.waitForTimeout(600);
+  const ht1 = await p.$$eval('.stat b', x => x.slice(0, 4).map(e => +e.textContent));
+  await p.click('[data-act="back"]'); await p.waitForTimeout(600);
+  const ht2 = await p.$$eval('.stat b', x => x.slice(0, 4).map(e => +e.textContent));
+  ok('admin (demo): hire tracker sends cars out and marks them returned', ht1[0] === ht0[0] - 1 && ht1[1] === ht0[1] + 1 && ht2[1] === ht1[1] - 1 && await p.isVisible('.day.is-today'), JSON.stringify([ht0, ht1, ht2]));
+  await p.click('[data-tab="payments"]'); await p.waitForSelector('[data-csv]');
+  const money = await p.textContent('.stat--money b');
+  ok('admin (demo): payments tab totals money received this month', /^₦[\d,]+$/.test(money.trim()) && +money.replace(/[^\d]/g, '') >= 790000, money);
   await ctx.close();
 }
 

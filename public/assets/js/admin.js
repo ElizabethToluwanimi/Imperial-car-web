@@ -8,7 +8,12 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const fmtDate = d => d ? new Date(d).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 const naira = kobo => kobo ? `₦${(kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2 })}` : '—';
 const SERVICES = { 'vehicle-hiring': 'Vehicle Hiring', 'freight-logistics': 'Freight', 'car-detailing': 'Car Detailing', 'supply-chain': 'Supply Chain', general: 'General' };
-const BOOKING_STATUSES = [['new', 'New Request'], ['under_review', 'Under Review'], ['confirmed', 'Confirmed'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
+const BOOKING_STATUSES = [['new', 'New Request'], ['under_review', 'Under Review'], ['confirmed', 'Confirmed'], ['on_hire', 'On Hire'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
+const CLASS_NAMES = { 'sedan': 'Sedan', 'mini-suv': 'Mini SUV', 'suv': 'SUV', 'space-bus': 'Space Bus', 'bentley-bentayga': 'Bentley Bentayga', 'foton-bus': 'Foton Bus', 'not-sure': 'Not sure yet' };
+const clsName = c => CLASS_NAMES[c] || c || '—';
+// today's date in Lagos (YYYY-MM-DD), and n days from it
+const lagosDay = (n = 0) => { const d = new Date(Date.now() + 3600e3 + n * 864e5); return d.toISOString().slice(0, 10); };
+const dayLabel = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' });
 const ENQ_STATUSES = [['new', 'New'], ['responded', 'Responded'], ['closed', 'Closed']];
 const PAY_LABELS = { awaiting_payment: 'Awaiting payment', payment_submitted: 'Payment to check', paid: 'Paid', failed: 'Payment failed', refunded: 'Refunded' };
 const payBadge = s => PAY_LABELS[s] ? `<span class="badge p-${s}">${PAY_LABELS[s]}</span>` : '';
@@ -141,7 +146,16 @@ TABS.overview = async panel => {
   if (error) throw error;
   const { data: toCheck } = await sb.from('bookings').select('reference, full_name, payer_name, vehicle_category, payment_reported_at').eq('payment_status', 'payment_submitted').order('payment_reported_at', { ascending: true }).limit(20);
   const checkCard = toCheck && toCheck.length ? `<div class="card pay-alert"><h2>Payments to check (${toCheck.length})</h2><p class="muted">These customers say they have paid. Check the bank app for each transfer (look for the reference), then open the booking and confirm. The customer gets the "your car is booked" email.</p><div class="table-wrap"><table class="data"><thead><tr><th>Reference</th><th>Customer</th><th>Paid from (name)</th><th>Vehicle</th><th>Reported</th></tr></thead><tbody>${toCheck.map(b => `<tr class="click" data-open="${esc(b.reference)}"><td class="mono">${esc(b.reference)}</td><td>${esc(b.full_name)}</td><td>${esc(b.payer_name || '')}</td><td>${esc(b.vehicle_category || '')}</td><td>${fmtDate(b.payment_reported_at)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
-  panel.innerHTML = `${checkCard}<div class="stats">${BOOKING_STATUSES.map(([s, l], i) => `<div class="stat"><b>${counts[i].count ?? 0}</b><span>${l}</span></div>`).join('')}<div class="stat"><b>${enq.count ?? 0}</b><span>New enquiries</span></div></div>
+  let hires = [], pays = [];
+  try { [hires, pays] = await Promise.all([loadHires(), loadPayments()]); } catch (e) { /* overview still works */ }
+  const today = lagosDay(), ps = paySummary(pays, today.slice(0, 7));
+  const todayCard = `<div class="stats stats--today">
+    <a class="stat stat--link" href="#hires"><b>${hires.filter(b => !['on_hire', 'completed'].includes(b.status) && b.preferred_date && b.preferred_date <= today && ['confirmed', 'new', 'under_review'].includes(b.status)).length}</b><span>Cars going out today</span></a>
+    <a class="stat stat--link" href="#hires"><b>${hires.filter(b => b.status === 'on_hire').length}</b><span>On hire now</span></a>
+    <a class="stat stat--link" href="#hires"><b>${hires.filter(b => b.status === 'on_hire' && b.return_date && b.return_date <= today).length}</b><span>Due back today / overdue</span></a>
+    <a class="stat stat--link stat--money" href="#payments"><b>${ngnWhole(ps.month)}</b><span>Received this month</span></a>
+  </div>`;
+  panel.innerHTML = `${checkCard}${todayCard}<div class="stats">${BOOKING_STATUSES.map(([s, l], i) => `<div class="stat"><b>${counts[i].count ?? 0}</b><span>${l}</span></div>`).join('')}<div class="stat"><b>${enq.count ?? 0}</b><span>New enquiries</span></div></div>
   <div class="card"><h2>Latest booking requests</h2>${latest.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Reference</th><th>Customer</th><th>Service</th><th>Status</th><th>Received</th></tr></thead><tbody>
   ${latest.map(b => `<tr class="click" data-open="${esc(b.reference)}"><td class="mono">${esc(b.reference)}</td><td>${esc(b.full_name)}</td><td>${esc(SERVICES[b.service_type])}</td><td><span class="badge b-${b.status}">${statusLabel(b.status)}</span> ${payBadge(b.payment_status)}</td><td>${fmtDate(b.created_at)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No booking requests yet.</p>'}</div>`;
   $$('[data-open]', panel).forEach(r => r.addEventListener('click', () => openBooking(r.dataset.open)));
@@ -206,6 +220,7 @@ async function openBooking(reference) {
     ['Pickup / collection', b.pickup_location], ['Destination', b.destination], ['Goods', b.goods_description],
     ['Preferred date', b.preferred_date], ['Preferred time', b.preferred_time], ['Return date', b.return_date], ['Passengers', b.passengers], ['Driver required', b.driver_required],
     ['Customer notes', b.notes], ['Submitted from', b.source_page], ['Received', fmtDate(b.created_at)], ['Payment status', PAY_LABELS[b.payment_status] || b.payment_status.replace(/_/g, ' ')],
+    ['Assigned vehicle', b.assigned_vehicle], ['Driver', [b.driver_name, b.driver_phone].filter(Boolean).join(' · ')], ['Went out', b.hired_out_at ? fmtDate(b.hired_out_at) : ''], ['Returned', b.returned_at ? fmtDate(b.returned_at) : ''],
     ['Paid from (account name)', b.payer_name], ['Customer reported payment', b.payment_reported_at ? fmtDate(b.payment_reported_at) : ''],
     ['Payment confirmed', b.payment_confirmed_at ? fmtDate(b.payment_confirmed_at) : ''], ['Booking email sent', b.confirmation_email_sent_at ? fmtDate(b.confirmation_email_sent_at) : ''],
   ].filter(([, v]) => v !== null && v !== undefined && v !== '');
@@ -219,6 +234,8 @@ async function openBooking(reference) {
     <h3 style="margin:0">Update request</h3>
     <div class="row2"><div class="field"><label>Status</label><select name="status">${BOOKING_STATUSES.map(([v, l]) => `<option value="${v}"${b.status === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="field"><label>Quoted amount (₦) <span class="opt">for payments</span></label><input name="quoted" type="number" min="0" step="0.01" value="${b.quoted_amount_kobo ? b.quoted_amount_kobo / 100 : ''}"></div></div>
+    ${b.service_type === 'vehicle-hiring' ? `<div class="field"><label>Assigned vehicle <span class="opt">model and plate number</span></label><input name="assigned_vehicle" maxlength="120" placeholder="e.g. Toyota Sienna · KJA 123 AB" value="${esc(b.assigned_vehicle || '')}"></div>
+    <div class="row2"><div class="field"><label>Driver name</label><input name="driver_name" maxlength="120" value="${esc(b.driver_name || '')}"></div><div class="field"><label>Driver phone</label><input name="driver_phone" maxlength="30" inputmode="tel" value="${esc(b.driver_phone || '')}"></div></div>` : ''}
     <div class="field"><label>Internal notes <span class="opt">(staff only)</span></label><textarea name="admin_notes">${esc(b.admin_notes || '')}</textarea></div>
     <button class="btn btn--navy" type="submit">Save changes</button>
   </form>
@@ -242,7 +259,10 @@ async function openBooking(reference) {
     const f = e.target;
     const q = f.quoted.value ? Math.round(parseFloat(f.quoted.value) * 100) : null;
     if (q !== null && (!isFinite(q) || q <= 0)) return toast('Enter a valid amount or leave it empty', true);
-    const { error: err } = await sb.from('bookings').update({ status: f.status.value, admin_notes: f.admin_notes.value.trim() || null, quoted_amount_kobo: q }).eq('id', b.id);
+    const upd = { status: f.status.value, admin_notes: f.admin_notes.value.trim() || null, quoted_amount_kobo: q };
+    if (f.assigned_vehicle) Object.assign(upd, { assigned_vehicle: f.assigned_vehicle.value.trim() || null, driver_name: f.driver_name.value.trim() || null, driver_phone: f.driver_phone.value.trim() || null });
+    Object.assign(upd, hireStamps(b, upd.status));
+    const { error: err } = await sb.from('bookings').update(upd).eq('id', b.id);
     if (err) return fail(err, 'Save failed');
     toast('Booking updated'); closeDrawer(); refreshCounts();
     if (location.hash === '#bookings') loadBookings($('[data-panel]')); else go(location.hash.slice(1));
@@ -263,6 +283,70 @@ function payPanel(b) {
     <button class="btn ${paid ? 'btn--outline' : 'btn--navy'}" type="submit"${!b.email ? ' disabled title="No email on this booking"' : ''}>${paid ? (b.confirmation_email_sent_at ? 'Resend booking email' : 'Send booking email') : 'Confirm payment & email customer'}</button>
   </form>`;
 }
+
+// ---------------------------------------------------------------- Hire tracker
+// Times a car went out / came back, set when staff change the status
+function hireStamps(b, status) {
+  const out = {};
+  if (status === 'on_hire' && !b.hired_out_at) out.hired_out_at = new Date().toISOString();
+  if (status === 'completed' && b.status === 'on_hire' && !b.returned_at) out.returned_at = new Date().toISOString();
+  return out;
+}
+async function loadHires() {
+  const { data, error } = await sb.from('bookings').select('*').eq('service_type', 'vehicle-hiring').neq('status', 'cancelled').gte('preferred_date', lagosDay(-120)).order('preferred_date', { ascending: true }).limit(1000);
+  if (error) throw error;
+  return data || [];
+}
+const hireRow = (b, actions = '') => `<tr class="click" data-open="${esc(b.reference)}">
+  <td class="mono">${esc(b.reference)}</td><td>${esc(b.full_name)}<br><span class="muted">${esc(b.phone)}</span></td>
+  <td>${esc(clsName(b.vehicle_category))}${b.assigned_vehicle ? `<br><span class="muted">${esc(b.assigned_vehicle)}</span>` : ''}</td>
+  <td>${esc(b.pickup_location || '')}${b.destination ? ` → ${esc(b.destination)}` : ''}</td>
+  <td>${esc(b.preferred_date || '')}${b.preferred_time ? ` ${esc(String(b.preferred_time).slice(0, 5))}` : ''}${b.return_date ? `<br><span class="muted">back ${esc(b.return_date)}</span>` : ''}</td>
+  <td>${esc(b.driver_name || '—')}</td>
+  <td><span class="badge b-${b.status}">${statusLabel(b.status)}</span> ${payBadge(b.payment_status)}</td>
+  <td class="nowrap">${actions}</td></tr>`;
+const hireTable = (rows, actions, empty) => rows.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Reference</th><th>Customer</th><th>Vehicle</th><th>Route</th><th>Dates</th><th>Driver</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(b => hireRow(b, actions(b))).join('')}</tbody></table></div>` : `<p class="muted">${empty}</p>`;
+TABS.hires = async panel => {
+  const all = await loadHires();
+  const today = lagosDay(), in14 = lagosDay(14);
+  const live = all.filter(b => b.status !== 'completed');
+  const goingOut = live.filter(b => b.status !== 'on_hire' && b.preferred_date && b.preferred_date <= today && ['confirmed', 'new', 'under_review'].includes(b.status));
+  const onHire = all.filter(b => b.status === 'on_hire');
+  const dueBack = onHire.filter(b => b.return_date && b.return_date <= today);
+  const upcoming = live.filter(b => b.status !== 'on_hire' && b.preferred_date > today && b.preferred_date <= in14);
+  const done = all.filter(b => b.status === 'completed').sort((a, c) => String(c.returned_at || c.return_date || '').localeCompare(String(a.returned_at || a.return_date || ''))).slice(0, 30);
+  const byClass = {};
+  onHire.forEach(b => { byClass[clsName(b.vehicle_category)] = (byClass[clsName(b.vehicle_category)] || 0) + 1; });
+  const week = Array.from({ length: 7 }, (_, i) => lagosDay(i));
+  const sendBtn = b => `<button class="btn btn--sm btn--navy" data-act="out" data-id="${b.id}">Send out</button>`;
+  const backBtn = b => `<button class="btn btn--sm btn--outline" data-act="back" data-id="${b.id}">Mark returned</button>`;
+  panel.innerHTML = `<div class="banner">Track every vehicle hire: what goes out today, what is on the road, what is due back, and what is coming up. Open a booking to record the exact car (plate number) and driver. <strong>Send out</strong> marks a car as On Hire; <strong>Mark returned</strong> completes the hire.</div>
+  <div class="stats">
+    <div class="stat"><b>${goingOut.length}</b><span>Going out today${goingOut.some(b => b.preferred_date < today) ? ' (incl. late)' : ''}</span></div>
+    <div class="stat"><b>${onHire.length}</b><span>On hire now</span></div>
+    <div class="stat${dueBack.length ? ' stat--alert' : ''}"><b>${dueBack.length}</b><span>Due back today / overdue</span></div>
+    <div class="stat"><b>${upcoming.length}</b><span>Upcoming (14 days)</span></div>
+  </div>
+  ${onHire.length ? `<div class="chips-row">${Object.entries(byClass).map(([k, n]) => `<span class="chip">${esc(k)}: <strong>${n}</strong> on hire</span>`).join('')}</div>` : ''}
+  <div class="card"><h2>Next 7 days</h2><div class="week">${week.map(d => { const list = live.filter(b => b.preferred_date === d || (b.status === 'on_hire' && b.return_date === d)); return `<div class="day${d === today ? ' is-today' : ''}"><div class="day__h">${d === today ? 'Today' : dayLabel(d)}</div>${list.map(b => `<button class="day__item ${b.status === 'on_hire' && b.return_date === d ? 'is-return' : (b.payment_status === 'paid' ? 'is-paid' : '')}" data-open="${esc(b.reference)}"><strong>${b.status === 'on_hire' && b.return_date === d ? '↩ ' : ''}${esc(clsName(b.vehicle_category))}</strong><span>${esc(b.full_name.split(' ')[0])}${b.preferred_time && b.preferred_date === d ? ` · ${esc(String(b.preferred_time).slice(0, 5))}` : ''}</span></button>`).join('') || '<span class="muted day__none">—</span>'}</div>`; }).join('')}</div>
+  <p class="muted" style="font-size:.82rem;margin:10px 0 0">Green = paid · ↩ = due back that day</p></div>
+  <div class="card"><h2>Going out today</h2>${hireTable(goingOut, sendBtn, 'Nothing scheduled to go out today.')}</div>
+  <div class="card"><h2>On hire now</h2>${hireTable(onHire.map(b => ({ ...b, _late: b.return_date && b.return_date < today })), backBtn, 'No vehicles are out right now.')}</div>
+  <div class="card"><h2>Upcoming</h2>${hireTable(upcoming, () => '', 'No hires booked for the next 14 days.')}</div>
+  <div class="card"><h2>Recently completed</h2>${hireTable(done, () => '', 'No completed hires yet.')}</div>`;
+  $$('[data-open]', panel).forEach(r => r.addEventListener('click', e => { if (e.target.closest('[data-act]')) return; openBooking(r.dataset.open); }));
+  $$('[data-act]', panel).forEach(btn => btn.addEventListener('click', async e => {
+    e.stopPropagation();
+    const b = all.find(x => x.id === btn.dataset.id); if (!b) return;
+    const status = btn.dataset.act === 'out' ? 'on_hire' : 'completed';
+    if (status === 'on_hire' && b.payment_status !== 'paid' && !confirm(`${b.reference} is not marked as paid yet. Send the car out anyway?`)) return;
+    btn.disabled = true;
+    const { error } = await sb.from('bookings').update({ status, ...hireStamps(b, status) }).eq('id', b.id);
+    if (error) { btn.disabled = false; return fail(error, 'Could not update'); }
+    toast(status === 'on_hire' ? `${b.reference} is now On Hire` : `${b.reference} returned. Hire completed`);
+    TABS.hires(panel);
+  }));
+};
 
 // ---------------------------------------------------------------- Enquiries
 const eState = { q: '', status: '', page: 0 };
@@ -561,10 +645,49 @@ TABS.settings = async panel => {
 };
 
 // ---------------------------------------------------------------- Payments
-TABS.payments = async panel => {
-  const { data: setting } = await sb.from('website_settings').select('value').eq('key', 'paystack_enabled').maybeSingle();
-  const { data, error } = await sb.from('payment_transactions').select('*, bookings(reference, full_name)').order('created_at', { ascending: false }).limit(200);
+const pState = { pay: '', month: lagosDay().slice(0, 7) };
+const ngnWhole = kobo => `₦${Math.round((kobo || 0) / 100).toLocaleString('en-NG')}`;
+async function loadPayments() {
+  const { data, error } = await sb.from('bookings').select('id, reference, full_name, phone, vehicle_category, destination, preferred_date, status, payment_status, payment_method, payer_name, quoted_amount_kobo, payment_reported_at, payment_confirmed_at, confirmation_email_sent_at, created_at').eq('service_type', 'vehicle-hiring').order('created_at', { ascending: false }).limit(2000);
   if (error) throw error;
-  panel.innerHTML = `<div class="banner">${setting && setting.value === 'true' ? 'Online payments are <strong>enabled</strong>.' : 'Online payments are <strong>disabled</strong>. Customers are told payment arrangements will be communicated after their enquiry. See README → “Paystack” to activate.'}</div>
-  ${data.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Payment ref</th><th>Booking</th><th>Customer</th><th>Amount</th><th>Status</th><th>Channel</th><th>Paid at</th></tr></thead><tbody>${data.map(p => `<tr><td class="mono">${esc(p.reference)}</td><td class="mono">${esc(p.bookings && p.bookings.reference)}</td><td>${esc(p.bookings && p.bookings.full_name)}</td><td>${naira(p.amount_kobo)}</td><td><span class="badge b-${p.status}">${esc(p.status)}</span></td><td>${esc(p.channel || '—')}</td><td>${fmtDate(p.paid_at) || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">No payment records.</div>'}`;
+  return (data || []).filter(b => b.payment_status && b.payment_status !== 'not_required');
+}
+function paySummary(rows, month) {
+  const paid = rows.filter(b => b.payment_status === 'paid');
+  const inMonth = paid.filter(b => (b.payment_confirmed_at || '').slice(0, 7) === month);
+  return {
+    month: inMonth.reduce((t, b) => t + (b.quoted_amount_kobo || 0), 0), monthCount: inMonth.length,
+    total: paid.reduce((t, b) => t + (b.quoted_amount_kobo || 0), 0), paidCount: paid.length,
+    noAmount: inMonth.filter(b => !b.quoted_amount_kobo).length,
+    toCheck: rows.filter(b => b.payment_status === 'payment_submitted').length,
+    awaiting: rows.filter(b => b.payment_status === 'awaiting_payment' && b.status !== 'cancelled').length,
+  };
+}
+TABS.payments = async panel => {
+  const rows = await loadPayments();
+  const sum = paySummary(rows, pState.month);
+  const months = [...new Set([lagosDay().slice(0, 7), ...rows.map(b => (b.payment_confirmed_at || b.created_at || '').slice(0, 7)).filter(Boolean)])].sort().reverse();
+  const shown = rows.filter(b => !pState.pay || b.payment_status === pState.pay);
+  const { data: bank } = await sb.from('website_settings').select('key,value').in('key', ['bank_name', 'bank_account_number', 'bank_account_name']);
+  const bk = Object.fromEntries((bank || []).map(r => [r.key, r.value]));
+  const monthName = m => new Date(m + '-15T12:00:00Z').toLocaleDateString('en-NG', { month: 'long', year: 'numeric' });
+  panel.innerHTML = `<div class="banner">Vehicle hire is paid by bank transfer to <strong>${esc(bk.bank_name || 'OPay')} · ${esc(bk.bank_account_number || '')} · ${esc(bk.bank_account_name || '')}</strong> (change it in Business settings). When a customer says they have paid, check the bank app for their reference, then open the booking and confirm. Amounts below come from the amount staff enter when confirming.</div>
+  <div class="toolbar"><label class="muted" style="font-size:.88rem">Month</label><select data-month>${months.map(m => `<option value="${m}"${m === pState.month ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select><span class="spacer"></span><button class="btn btn--sm btn--outline" data-csv>Export CSV</button></div>
+  <div class="stats">
+    <div class="stat stat--money"><b>${ngnWhole(sum.month)}</b><span>Received in ${monthName(pState.month)} (${sum.monthCount} booking${sum.monthCount === 1 ? '' : 's'})${sum.noAmount ? ` · ${sum.noAmount} without an amount` : ''}</span></div>
+    <div class="stat"><b>${ngnWhole(sum.total)}</b><span>Received all time (${sum.paidCount})</span></div>
+    <div class="stat${sum.toCheck ? ' stat--alert' : ''}"><b>${sum.toCheck}</b><span>Payments to check</span></div>
+    <div class="stat"><b>${sum.awaiting}</b><span>Waiting for payment</span></div>
+  </div>
+  <div class="toolbar"><select data-pf><option value="">All payments</option>${Object.entries(PAY_LABELS).map(([v, l]) => `<option value="${v}"${pState.pay === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="muted" style="font-size:.88rem">${shown.length} shown</span></div>
+  ${shown.length ? `<div class="table-wrap"><table class="data"><thead><tr><th>Reference</th><th>Customer</th><th>Vehicle</th><th>Paid from</th><th>Amount</th><th>Payment</th><th>Reported</th><th>Confirmed</th></tr></thead><tbody>${shown.map(b => `<tr class="click" data-open="${esc(b.reference)}"><td class="mono">${esc(b.reference)}</td><td>${esc(b.full_name)}</td><td>${esc(clsName(b.vehicle_category))}</td><td>${esc(b.payer_name || '—')}</td><td>${b.quoted_amount_kobo ? ngnWhole(b.quoted_amount_kobo) : '—'}</td><td>${payBadge(b.payment_status)}${b.payment_status === 'paid' && b.confirmation_email_sent_at ? ' <span class="muted" title="Booking email sent">✉</span>' : ''}</td><td>${fmtDate(b.payment_reported_at) || '—'}</td><td>${fmtDate(b.payment_confirmed_at) || '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="card empty">No vehicle-hire payments yet.</div>'}`;
+  $('[data-month]', panel).addEventListener('change', e => { pState.month = e.target.value; TABS.payments(panel); });
+  $('[data-pf]', panel).addEventListener('change', e => { pState.pay = e.target.value; TABS.payments(panel); });
+  $$('[data-open]', panel).forEach(r => r.addEventListener('click', () => openBooking(r.dataset.open)));
+  $('[data-csv]', panel).addEventListener('click', () => {
+    const head = ['Reference', 'Customer', 'Phone', 'Vehicle', 'Destination', 'Trip date', 'Paid from', 'Amount (NGN)', 'Payment status', 'Reported', 'Confirmed'];
+    const line = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [head, ...shown.map(b => [b.reference, b.full_name, b.phone, clsName(b.vehicle_category), b.destination, b.preferred_date, b.payer_name, b.quoted_amount_kobo ? b.quoted_amount_kobo / 100 : '', PAY_LABELS[b.payment_status] || b.payment_status, b.payment_reported_at, b.payment_confirmed_at])].map(r => r.map(line).join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `lnk-payments-${pState.month}.csv`; a.click();
+  });
 };

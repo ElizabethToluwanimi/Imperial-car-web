@@ -71,7 +71,7 @@ create table if not exists public.bookings (
   id uuid primary key default gen_random_uuid(),
   reference text not null unique,
   service_type text not null check (service_type in ('vehicle-hiring', 'freight-logistics', 'car-detailing', 'supply-chain', 'general')),
-  status text not null default 'new' check (status in ('new', 'under_review', 'confirmed', 'completed', 'cancelled')),
+  status text not null default 'new' check (status in ('new', 'under_review', 'confirmed', 'on_hire', 'completed', 'cancelled')),
   full_name text not null check (char_length(full_name) between 2 and 120),
   phone text not null check (char_length(phone) between 7 and 20),
   email text check (email is null or char_length(email) <= 160),
@@ -101,6 +101,12 @@ create table if not exists public.bookings (
   payment_reported_at timestamptz,
   payment_confirmed_at timestamptz,
   confirmation_email_sent_at timestamptz,
+  -- hire tracking: which actual car and driver went out, and when it came back
+  assigned_vehicle text check (char_length(assigned_vehicle) <= 120),
+  driver_name text check (char_length(driver_name) <= 120),
+  driver_phone text check (char_length(driver_phone) <= 30),
+  hired_out_at timestamptz,
+  returned_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint return_after_pickup check (return_date is null or preferred_date is null or return_date >= preferred_date)

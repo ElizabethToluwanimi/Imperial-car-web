@@ -2,7 +2,7 @@
    Mimics the subset of the Supabase client the dashboard uses, with sample data
    kept in this browser only (localStorage). Used ONLY when Supabase is not configured,
    so staff and the client can preview the dashboard. Nothing here reaches the live site. */
-const KEY = 'lnk-admin-demo-v4';
+const KEY = 'lnk-admin-demo-v5';
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
 const now = () => new Date().toISOString();
 const daysFromNow = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -19,6 +19,9 @@ async function seed() {
     { reference: 'LNK-DEMO-3HD8P', service_type: 'car-detailing', status: 'confirmed', full_name: 'Sample Customer B', phone: '08030000003', detailing_package: 'Full vehicle detailing', vehicle_details: 'Toyota Highlander', pickup_location: 'Ring Road, Ibadan', preferred_date: daysFromNow(1), preferred_time: '11:30', response_method: 'WhatsApp', quoted_amount_kobo: 4500000, created_at: hoursAgo(30) },
     { reference: 'LNK-DEMO-7SC5N', service_type: 'supply-chain', status: 'new', full_name: 'Sample Distributor Ltd', phone: '08030000004', company_name: 'Sample Distributor Ltd', enquiry_category: 'Goods movement', preferred_date: daysFromNow(7), response_method: 'Email', email: 'ops@example.com', created_at: hoursAgo(50) },
     { reference: 'LNK-DEMO-2VB6W', service_type: 'vehicle-hiring', status: 'completed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer C', payment_confirmed_at: hoursAgo(190), confirmation_email_sent_at: hoursAgo(190), quoted_amount_kobo: 18000000, email: 'customer.c@example.com', full_name: 'Sample Customer C', phone: '08030000005', vehicle_category: 'space-bus', pickup_location: 'Challenge, Ibadan', preferred_date: daysFromNow(-6), return_date: daysFromNow(-4), passengers: 6, driver_required: 'No', response_method: 'Phone call', created_at: hoursAgo(200) },
+    { reference: 'LNK-DEMO-8HN4E', service_type: 'vehicle-hiring', status: 'on_hire', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer E', quoted_amount_kobo: 25000000, payment_confirmed_at: hoursAgo(50), confirmation_email_sent_at: hoursAgo(50), hired_out_at: hoursAgo(30), assigned_vehicle: 'Toyota Sienna · demo plate', driver_name: 'Demo Driver 1', driver_phone: '08030000020', full_name: 'Sample Customer E', phone: '08030000009', email: 'customer.e@example.com', vehicle_category: 'space-bus', pickup_location: 'Bodija, Ibadan', destination: 'Lagos Island', preferred_date: daysFromNow(-1), preferred_time: '06:00', return_date: daysFromNow(0), passengers: 6, driver_required: 'Yes', response_method: 'WhatsApp', created_at: hoursAgo(70) },
+    { reference: 'LNK-DEMO-5WQ1J', service_type: 'vehicle-hiring', status: 'confirmed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer F', quoted_amount_kobo: 14000000, payment_confirmed_at: hoursAgo(20), confirmation_email_sent_at: hoursAgo(20), assigned_vehicle: 'Toyota Camry · demo plate', driver_name: 'Demo Driver 2', driver_phone: '08030000021', full_name: 'Sample Customer F', phone: '08030000010', email: 'customer.f@example.com', vehicle_category: 'sedan', pickup_location: 'Ring Road, Ibadan', destination: 'Akure', preferred_date: daysFromNow(0), preferred_time: '09:30', return_date: daysFromNow(1), passengers: 3, driver_required: 'Yes', response_method: 'Phone call', created_at: hoursAgo(40) },
+    { reference: 'LNK-DEMO-1KT9V', service_type: 'vehicle-hiring', status: 'confirmed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer G', quoted_amount_kobo: 22000000, payment_confirmed_at: hoursAgo(6), confirmation_email_sent_at: hoursAgo(6), full_name: 'Sample Customer G', phone: '08030000011', email: 'customer.g@example.com', vehicle_category: 'suv', pickup_location: 'Jericho, Ibadan', destination: 'Ekiti', preferred_date: daysFromNow(3), preferred_time: '08:00', return_date: daysFromNow(5), passengers: 4, driver_required: 'Yes', response_method: 'WhatsApp', created_at: hoursAgo(9) },
   ].map(b => ({ id: uid(), payment_status: 'not_required', admin_notes: null, quoted_amount_kobo: null, updated_at: b.created_at, source_page: '/book/', ...b }));
   return {
     admin_profiles: [{ id: 'demo-owner', full_name: 'Demo Owner', role: 'owner', created_at: now() }],
@@ -53,6 +56,7 @@ class Query {
   select(cols, opts = {}) { if (this.op === 'select') this.opts = opts; else this.returning = true; return this; }
   eq(c, v) { this.filters.push(r => r[c] === v); return this; }
   neq(c, v) { this.filters.push(r => r[c] !== v); return this; }
+  in(c, list) { this.filters.push(r => list.includes(r[c])); return this; }
   gte(c, v) { this.filters.push(r => String(r[c]) >= String(v)); return this; }
   or(expr) {
     const parts = expr.split(',').map(p => { const [col, , pat] = p.split('.'); return [col, (pat || '').replace(/%/g, '').toLowerCase()]; });
@@ -117,7 +121,7 @@ export async function createDemoClient() {
         if (!b) return { data: { error: 'Booking not found' }, error: null };
         if (!b.email) return { data: { error: 'This booking has no email address.' }, error: null };
         const was = b.status;
-        b.payment_status = 'paid'; b.status = b.status === 'completed' ? 'completed' : 'confirmed';
+        b.payment_status = 'paid'; b.status = ['completed', 'on_hire'].includes(b.status) ? b.status : 'confirmed';
         b.payment_confirmed_at = b.payment_confirmed_at || now();
         if (body.amount_naira) b.quoted_amount_kobo = Math.round(Number(body.amount_naira) * 100);
         if (was !== b.status) db.booking_status_history.push({ id: uid(), booking_id: b.id, from_status: was, to_status: b.status, created_at: now() });
