@@ -128,16 +128,28 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   const mctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const mp = await mctx.newPage();
   let requested = '';
-  await mp.route('**/assets/video/**', r => { requested = r.request().url(); r.fulfill({ status: 404 }); });
+  await mp.route('**/assets/video/**', r => { const u = r.request().url(); if (/hero-\d+\.mp4$/.test(u)) requested = u; r.fulfill({ status: 404 }); });
   await mp.goto(BASE + '/'); await mp.waitForTimeout(1000);
   ok('mobile loads the lighter 720p video', requested.endsWith('hero-720.mp4'), requested);
   await mctx.close();
+  {
+    const cctx = await browser.newContext(ctxOpts); const cp = await cctx.newPage();
+    await cp.goto(BASE + '/'); await cp.waitForTimeout(800);
+    await cp.evaluate(() => document.querySelector('[data-go="1"]').click()); await cp.waitForTimeout(1800);
+    const c = await cp.evaluate(() => { const v = document.querySelector('.scene.is-on video.scene__clip'); return { src: v && v.currentSrc.split('/').pop(), playing: v && !v.paused, card: getComputedStyle(document.querySelector('.scene.is-on .scene__card')).opacity }; });
+    await cp.click('[data-cinema-pause]'); await cp.waitForTimeout(300);
+    const pz = await cp.evaluate(() => ({ paused: document.querySelector('.scene.is-on video.scene__clip').paused, label: document.querySelector('[data-cinema-pause]').textContent }));
+    ok('scene reel: truck clip plays, service card pops up, Pause stops it', c.src === 'freight.mp4' && c.playing && +c.card > 0.5 && pz.paused && pz.label === 'Play', JSON.stringify({ c, pz }));
+    await cctx.close();
+  }
   const rctx = await browser.newContext({ ...ctxOpts, reducedMotion: 'reduce' });
   const rp = await rctx.newPage();
   let videoReq = false;
-  await rp.route('**/assets/video/**', r => { videoReq = true; r.fulfill({ status: 404 }); });
+  await rp.route('**/assets/video/**', r => { if (/\.mp4$/.test(r.request().url())) videoReq = true; r.fulfill({ status: 404 }); });
   await rp.goto(BASE + '/'); await rp.waitForTimeout(1000);
   ok('reduced-motion users get no video download', !videoReq);
+  const rStill = await rp.evaluate(() => ({ paused: document.querySelector('[data-cinema]').classList.contains('is-paused'), scene: document.querySelector('.scene.is-on').dataset.scene }));
+  ok('reduced motion: scene reel stays on the first scene, no auto-play', rStill.paused && rStill.scene === '0', JSON.stringify(rStill));
   await rctx.close();
 }
 

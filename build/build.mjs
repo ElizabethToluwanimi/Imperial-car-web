@@ -291,11 +291,11 @@ const pages = {};
 // a bold title that builds word by word and a service card that pops up.
 const cinemaScenes = [
   { video: true, img: '/assets/img/hero-poster', alt: 'Black Range Rover SUV driving along a city road', title: 'Moving People.', sub: 'Vehicle hire across Ibadan and beyond', card: ['Vehicle Hiring', 'From ₦65,000 per trip', '/vehicle-hiring/'], move: 'push', pos: '50% 55%' },
-  { img: '/assets/img/services/freight-highway', alt: 'Freight truck on an open highway', title: 'Distance is no limit.', sub: 'Freight trucking across Nigeria', card: ['Freight Trucking', 'Request a quote', '/freight-logistics/'], move: 'pan', pos: '50% 50%' },
-  { img: '/assets/img/services/luxury-bentley', alt: 'Bentley Bentayga luxury SUV on a highway at sunset', title: 'Arrive in style.', sub: 'Luxury vehicles for weddings and VIP movement', card: ['Luxury & Events', 'Bentley Bentayga', '/book/?service=vehicle-hiring&vehicle=bentley-bentayga'], move: 'pull', pos: '50% 60%' },
-  { img: '/assets/img/services/detailing-foam', alt: 'Car covered in foam during an exterior wash', title: 'Shine like new.', sub: 'Interior and exterior car detailing', card: ['Car Detailing', 'Book a wash', '/car-detailing/'], move: 'drift', pos: '50% 50%' },
-  { img: '/assets/img/fleet/family', alt: 'White Toyota Sienna minivan on a coastal road', title: 'Room for everyone.', sub: 'Space Bus hire for families and groups', card: ['Space Bus', 'From ₦100,000 per trip', '/vehicle-hiring/#prices'], move: 'push', pos: '45% 55%' },
-  { img: '/assets/img/services/supply-dock', alt: 'Goods being loaded at a warehouse dock', title: 'Delivered on time.', sub: 'Supply chain and goods movement', card: ['Supply Chain', 'Talk to our team', '/supply-chain/'], move: 'pan-r', pos: '50% 50%' },
+  { clip: 'freight', img: '/assets/img/services/freight-highway', alt: 'Freight truck on an open highway', title: 'Distance is no limit.', sub: 'Freight trucking across Nigeria', card: ['Freight Trucking', 'Request a quote', '/freight-logistics/'], move: 'pan', pos: '50% 50%' },
+  { clip: 'luxury', img: '/assets/img/services/luxury-bentley', alt: 'Bentley Bentayga luxury SUV on a highway at sunset', title: 'Arrive in style.', sub: 'Luxury vehicles for weddings and VIP movement', card: ['Luxury & Events', 'Bentley Bentayga', '/book/?service=vehicle-hiring&vehicle=bentley-bentayga'], move: 'pull', pos: '50% 60%' },
+  { clip: 'detailing', img: '/assets/img/services/detailing-foam', alt: 'Car covered in foam during an exterior wash', title: 'Shine like new.', sub: 'Interior and exterior car detailing', card: ['Car Detailing', 'Book a wash', '/car-detailing/'], move: 'drift', pos: '50% 50%' },
+  { clip: 'spacebus', img: '/assets/img/fleet/family', alt: 'White Toyota Sienna minivan on a coastal road', title: 'Room for everyone.', sub: 'Space Bus hire for families and groups', card: ['Space Bus', 'From ₦100,000 per trip', '/vehicle-hiring/#prices'], move: 'push', pos: '45% 55%' },
+  { clip: 'supply', img: '/assets/img/services/supply-dock', alt: 'Goods being loaded at a warehouse dock', title: 'Delivered on time.', sub: 'Supply chain and goods movement', card: ['Supply Chain', 'Talk to our team', '/supply-chain/'], move: 'pan-r', pos: '50% 50%' },
 ];
 function cinema() {
   const words = t => t.split(' ').map((w, i) => `<span class="w"><span style="--i:${i}">${esc(w)}</span></span>`).join(' ');
@@ -304,7 +304,9 @@ function cinema() {
     ${cinemaScenes.map((c, i) => `<div class="scene scene--${c.move}${i === 0 ? ' is-on' : ''}" data-scene="${i}"${c.video ? ' data-scene-video' : ''} style="--pos:${c.pos}" aria-hidden="${i === 0 ? 'false' : 'true'}">
       <div class="scene__media">${c.video
         ? `<div class="hero__fallback"><picture><source media="(max-width: 760px)" srcset="/assets/img/hero-poster-mobile.jpg"><img src="${c.img}.jpg" alt="${esc(c.alt)}" fetchpriority="high" width="1600" height="1067"></picture></div><video class="hero__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-hero-video></video>`
-        : `<img src="${c.img}.jpg" srcset="${c.img}-640.jpg 640w, ${c.img}.jpg 1600w" sizes="(max-width: 760px) 100vw, 1200px" alt="${esc(c.alt)}" loading="${i < 2 ? 'eager' : 'lazy'}" decoding="async">`}</div>
+        : c.clip
+          ? `<video class="scene__clip" muted playsinline preload="none" poster="/assets/video/scenes/${c.clip}-poster.jpg" data-clip-src="/assets/video/scenes/${c.clip}.mp4" aria-label="${esc(c.alt)}" disablepictureinpicture></video>`
+          : `<img src="${c.img}.jpg" srcset="${c.img}-640.jpg 640w, ${c.img}.jpg 1600w" sizes="(max-width: 760px) 100vw, 1200px" alt="${esc(c.alt)}" loading="${i < 2 ? 'eager' : 'lazy'}" decoding="async">`}</div>
       <div class="scene__text"><h2 class="scene__title">${words(c.title)}</h2><p class="scene__sub">${esc(c.sub)}</p></div>
       <a class="scene__card" href="${c.card[2]}" tabindex="${i === 0 ? 0 : -1}"><img src="${c.video ? '/assets/img/fleet/economy' : c.img}-640.jpg" alt="" loading="lazy"><span><strong>${esc(c.card[0])}</strong><small>${esc(c.card[1])}</small></span><b aria-hidden="true">→</b></a>
     </div>`).join('')}

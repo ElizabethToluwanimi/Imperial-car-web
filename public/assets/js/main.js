@@ -132,6 +132,9 @@
   if (cine) {
     const scenes = $$('[data-scene]', cine), bars = $$('[data-go]', cine), btn = $('[data-cinema-pause]', cine);
     const vid = $('[data-hero-video]', cine);
+    const saveData = navigator.connection && navigator.connection.saveData;
+    const clipOf = i => $('video.scene__clip', scenes[i]);
+    const loadClip = v => { if (v && !v.src && !reduceMotion && !saveData) { v.src = v.dataset.clipSrc; v.load(); } };
     let cur = 0, timer = null, paused = false, inView = true, left = 0, startedAt = 0;
     const durOf = i => (scenes[i].hasAttribute('data-scene-video') ? 7000 : 5600);
     const restart = el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; };
@@ -147,6 +150,9 @@
       });
       bars.forEach((b, j) => { b.classList.toggle('done', j < cur); b.classList.toggle('now', j === cur); if (j === cur) restart($('i', b)); });
       if (vid && hero.classList.contains('video-ready')) { if (scenes[cur].contains(vid)) { vid.currentTime = 0; vid.play().catch(() => {}); } else vid.pause(); }
+      // photo clips: play the one on screen from the start, pause the rest, fetch the next one early
+      scenes.forEach((sc, j) => { const v = clipOf(j); if (!v) return; if (j === cur) { loadClip(v); try { v.currentTime = 0; } catch (e) { /* not loaded yet */ } if (!paused && inView) v.play().catch(() => {}); } else v.pause(); });
+      loadClip(clipOf((cur + 1) % scenes.length));
       schedule(d);
     }
     function schedule(ms) { clearTimeout(timer); left = ms; startedAt = Date.now(); if (!paused && inView && !reduceMotion) timer = setTimeout(() => show(cur + 1), ms); }
@@ -154,14 +160,16 @@
     function setPaused(p) {
       paused = p; cine.classList.toggle('is-paused', p);
       btn.textContent = p ? 'Play' : 'Pause'; btn.setAttribute('aria-label', p ? 'Play the slideshow' : 'Pause the slideshow');
-      if (p) { hold(); if (vid) vid.pause(); } else { schedule(left); if (vid && scenes[cur].contains(vid) && hero.classList.contains('video-ready')) vid.play().catch(() => {}); }
+      const c = clipOf(cur);
+      if (p) { hold(); if (vid) vid.pause(); if (c) c.pause(); } else { schedule(left); if (vid && scenes[cur].contains(vid) && hero.classList.contains('video-ready')) vid.play().catch(() => {}); if (c && c.src) c.play().catch(() => {}); }
     }
     btn.addEventListener('click', () => setPaused(!paused));
     bars.forEach(b => b.addEventListener('click', () => show(+b.dataset.go)));
     if ('IntersectionObserver' in window) new IntersectionObserver(([en]) => {
       inView = en.isIntersecting;
-      if (!inView) { hold(); cine.classList.add('is-paused'); }
-      else if (!paused) { cine.classList.remove('is-paused'); schedule(left); }
+      const c = clipOf(cur);
+      if (!inView) { hold(); cine.classList.add('is-paused'); if (c) c.pause(); }
+      else if (!paused) { cine.classList.remove('is-paused'); schedule(left); if (c && c.src) c.play().catch(() => {}); }
     }, { threshold: 0.25 }).observe(cine);
     if (reduceMotion) { setPaused(true); btn.hidden = true; }
     show(0);
