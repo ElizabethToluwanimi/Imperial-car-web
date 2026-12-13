@@ -1,0 +1,12 @@
+{
+  "name": "lnk-imperial-logistics-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Corporate website for LNK Imperial Logistics Ltd, Ibadan — static multi-page site + Supabase backend",
+  "type": "module",
+  "scripts": {
+    "build": "node build/build.mjs",
+    "serve": "npx --yes serve public -l 8080"
+  },
+  "engines": { "node": ">=18" }
+}

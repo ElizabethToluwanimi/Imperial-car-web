@@ -1,0 +1,20 @@
+# Minimal Supabase CLI config for Edge Functions deployment.
+# project_id is set by `supabase link --project-ref <ref>`.
+
+[functions.paystack-webhook]
+verify_jwt = false   # Paystack signs requests with x-paystack-signature instead
+
+[functions.notify-new-request]
+verify_jwt = false   # protected by x-webhook-secret header
+
+[functions.paystack-initialize]
+verify_jwt = false   # public customers call it with the anon key; protected by booking ref + phone checks
+
+[functions.paystack-verify]
+verify_jwt = false
+
+[functions.chat-assistant]
+verify_jwt = true    # called with the public anon key from the website
+
+[functions.confirm-booking]
+verify_jwt = true    # staff call it while signed in; the function also checks is_admin()

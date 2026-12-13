@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en-NG">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin Dashboard | LNK Imperial Logistics Ltd</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/styles.css">
+<link rel="stylesheet" href="/assets/css/admin.css">
+<script src="/assets/js/config.js"></script>
+<script type="module" src="/assets/js/admin.js"></script>
+</head>
+<body class="admin">
+
+<!-- Login -->
+<section class="auth" data-view="login" hidden>
+  <div class="auth__card">
+    <img src="/assets/img/lnk-logo-160.png" alt="LNK Imperial Logistics Ltd logo" width="104" height="120">
+    <h1>Staff sign in</h1>
+    <p class="muted">Authorised LNK Imperial Logistics staff only.</p>
+    <form data-login novalidate>
+      <div class="field"><label for="lg-email">Email</label><input id="lg-email" type="email" name="email" autocomplete="username" required></div>
+      <div class="field"><label for="lg-pass">Password</label><input id="lg-pass" type="password" name="password" autocomplete="current-password" required></div>
+      <button class="btn btn--navy" type="submit" style="width:100%">Sign in</button>
+      <button class="linkish" type="button" data-forgot>Forgot password?</button>
+      <div class="form-status" role="alert"></div>
+    </form>
+  </div>
+</section>
+
+<!-- Not configured / not authorised -->
+<section class="auth" data-view="message" hidden>
+  <div class="auth__card"><img src="/assets/img/lnk-logo-160.png" alt="" width="104" height="120"><h1 data-msg-title></h1><p class="muted" data-msg-text></p><button class="btn btn--outline" data-signout hidden>Sign out</button></div>
+</section>
+
+<!-- Dashboard -->
+<div class="dash" data-view="app" hidden>
+  <aside class="side">
+    <a class="side__brand" href="/" target="_blank" rel="noopener"><img src="/assets/img/lnk-logo-160.png" alt="" width="42" height="48"><span>LNK Admin</span></a>
+    <nav class="side__nav" aria-label="Admin sections">
+      <button data-tab="overview" class="active">Overview</button>
+      <button data-tab="bookings">Bookings <span class="pill" data-count-new hidden></span></button>
+      <button data-tab="enquiries">Enquiries <span class="pill" data-count-enq hidden></span></button>
+      <button data-tab="fleet">Vehicles</button>
+      <button data-tab="prices">Price list</button>
+      <button data-tab="gallery">Gallery</button>
+      <button data-tab="testimonials">Testimonials</button>
+      <button data-tab="content">Website content</button>
+      <button data-tab="settings">Business settings</button>
+      <button data-tab="payments">Payments</button>
+    </nav>
+    <div class="side__foot"><span data-user></span><button class="linkish" data-signout>Sign out</button></div>
+  </aside>
+  <div class="main-area">
+    <header class="topbar"><button class="side-toggle" data-side-toggle aria-label="Toggle menu">☰</button><h1 data-title>Overview</h1><a class="btn btn--sm btn--outline" href="/" target="_blank" rel="noopener">View website</a></header>
+    <div class="admin-panel" data-panel></div>
+  </div>
+</div>
+
+<!-- Drawer / modal -->
+<div class="drawer" data-drawer hidden><div class="drawer__bg" data-close></div><div class="drawer__body" role="dialog" aria-modal="true"><button class="drawer__x" data-close aria-label="Close">×</button><div data-drawer-content></div></div></div>
+<div class="toast" data-toast role="status" aria-live="polite"></div>
+</body>
+</html>
