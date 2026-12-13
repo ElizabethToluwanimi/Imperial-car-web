@@ -120,11 +120,51 @@
         if ('IntersectionObserver' in window) {
           new IntersectionObserver(([en]) => {
             if (!hero.classList.contains('video-ready')) return;
-            en.isIntersecting ? video.play().catch(() => {}) : video.pause();
+            const sc = video.closest('.scene'); (en.isIntersecting && (!sc || sc.classList.contains('is-on'))) ? video.play().catch(() => {}) : video.pause();
           }).observe(hero);
         }
       }
     }
+  }
+
+  // ---------------- Cinematic scene reel (home) ----------------
+  const cine = $('[data-cinema]');
+  if (cine) {
+    const scenes = $$('[data-scene]', cine), bars = $$('[data-go]', cine), btn = $('[data-cinema-pause]', cine);
+    const vid = $('[data-hero-video]', cine);
+    let cur = 0, timer = null, paused = false, inView = true, left = 0, startedAt = 0;
+    const durOf = i => (scenes[i].hasAttribute('data-scene-video') ? 7000 : 5600);
+    const restart = el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; };
+    function show(i) {
+      cur = (i + scenes.length) % scenes.length;
+      const d = durOf(cur);
+      cine.style.setProperty('--dur', `${d}ms`);
+      scenes.forEach((sc, j) => {
+        const on = j === cur;
+        sc.classList.toggle('is-on', on); sc.setAttribute('aria-hidden', on ? 'false' : 'true');
+        const card = $('.scene__card', sc); if (card) card.tabIndex = on ? 0 : -1;
+        if (on) $$('.scene__media > img, .scene__media picture img, .w > span, .scene__sub, .scene__card', sc).forEach(restart);
+      });
+      bars.forEach((b, j) => { b.classList.toggle('done', j < cur); b.classList.toggle('now', j === cur); if (j === cur) restart($('i', b)); });
+      if (vid && hero.classList.contains('video-ready')) { if (scenes[cur].contains(vid)) { vid.currentTime = 0; vid.play().catch(() => {}); } else vid.pause(); }
+      schedule(d);
+    }
+    function schedule(ms) { clearTimeout(timer); left = ms; startedAt = Date.now(); if (!paused && inView && !reduceMotion) timer = setTimeout(() => show(cur + 1), ms); }
+    function hold() { clearTimeout(timer); left = Math.max(400, left - (Date.now() - startedAt)); }
+    function setPaused(p) {
+      paused = p; cine.classList.toggle('is-paused', p);
+      btn.textContent = p ? 'Play' : 'Pause'; btn.setAttribute('aria-label', p ? 'Play the slideshow' : 'Pause the slideshow');
+      if (p) { hold(); if (vid) vid.pause(); } else { schedule(left); if (vid && scenes[cur].contains(vid) && hero.classList.contains('video-ready')) vid.play().catch(() => {}); }
+    }
+    btn.addEventListener('click', () => setPaused(!paused));
+    bars.forEach(b => b.addEventListener('click', () => show(+b.dataset.go)));
+    if ('IntersectionObserver' in window) new IntersectionObserver(([en]) => {
+      inView = en.isIntersecting;
+      if (!inView) { hold(); cine.classList.add('is-paused'); }
+      else if (!paused) { cine.classList.remove('is-paused'); schedule(left); }
+    }, { threshold: 0.25 }).observe(cine);
+    if (reduceMotion) { setPaused(true); btn.hidden = true; }
+    show(0);
   }
 
   // ---------------- Lightbox ----------------

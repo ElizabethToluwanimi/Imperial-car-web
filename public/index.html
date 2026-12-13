@@ -48,24 +48,47 @@
 </header>
 <main id="main">
 
-<section class="hero" data-hero>
-  <div class="hero__media">
-    <div class="hero__fallback"><picture><source media="(max-width: 760px)" srcset="/assets/img/hero-poster-mobile.jpg"><img src="/assets/img/hero-poster.jpg" alt="Black Range Rover SUV driving along a city road" fetchpriority="high" width="1600" height="1067"></picture></div>
-    <video class="hero__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-hero-video></video>
-  </div>
+<section class="hero hero--stage" data-hero>
   <div class="container">
     <div class="hero__content">
       <span class="eyebrow">Premium mobility &amp; logistics · Ibadan</span>
-      <h1><span class="line">Moving People.</span><span class="line">Connecting Businesses.</span><em class="line">Delivering Excellence.</em></h1>
-      <p class="hero__lead">LNK Imperial Logistics Ltd provides dependable vehicle hiring, freight transportation, car detailing and supply chain solutions designed to keep people and businesses moving.</p>
+      <h1>Moving People. Connecting Businesses. <em>Delivering Excellence.</em></h1>
+      <p class="hero__lead">Dependable vehicle hiring, freight trucking, car detailing and supply chain solutions that keep people and businesses moving.</p>
       <div class="btn-row">
-        <a class="btn" href="/services/">Explore Our Services <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-        <a class="btn btn--ghost" href="/book/?service=vehicle-hiring">Book a Vehicle</a>
-        <a class="btn btn--ghost" href="/contact/">Contact Us</a>
+        <a class="btn" href="/book/?service=vehicle-hiring">Book a Vehicle <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn btn--ghost" href="/services/">Explore Our Services</a>
       </div>
     </div>
+    <div class="cinema reveal" data-cinema aria-roledescription="carousel" aria-label="LNK Imperial Logistics services">
+    <div class="cinema__bars" aria-hidden="true"><button type="button" tabindex="-1" data-go="0"><i></i></button><button type="button" tabindex="-1" data-go="1"><i></i></button><button type="button" tabindex="-1" data-go="2"><i></i></button><button type="button" tabindex="-1" data-go="3"><i></i></button><button type="button" tabindex="-1" data-go="4"><i></i></button><button type="button" tabindex="-1" data-go="5"><i></i></button></div>
+    <div class="scene scene--push is-on" data-scene="0" data-scene-video style="--pos:50% 55%" aria-hidden="false">
+      <div class="scene__media"><div class="hero__fallback"><picture><source media="(max-width: 760px)" srcset="/assets/img/hero-poster-mobile.jpg"><img src="/assets/img/hero-poster.jpg" alt="Black Range Rover SUV driving along a city road" fetchpriority="high" width="1600" height="1067"></picture></div><video class="hero__video" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1" disablepictureinpicture data-hero-video></video></div>
+      <div class="scene__text"><h2 class="scene__title"><span class="w"><span style="--i:0">Moving</span></span> <span class="w"><span style="--i:1">People.</span></span></h2><p class="scene__sub">Vehicle hire across Ibadan and beyond</p></div>
+      <a class="scene__card" href="/vehicle-hiring/" tabindex="0"><img src="/assets/img/fleet/economy-640.jpg" alt="" loading="lazy"><span><strong>Vehicle Hiring</strong><small>From ₦65,000 per trip</small></span><b aria-hidden="true">→</b></a>
+    </div><div class="scene scene--pan" data-scene="1" style="--pos:50% 50%" aria-hidden="true">
+      <div class="scene__media"><img src="/assets/img/services/freight-highway.jpg" srcset="/assets/img/services/freight-highway-640.jpg 640w, /assets/img/services/freight-highway.jpg 1600w" sizes="(max-width: 760px) 100vw, 1200px" alt="Freight truck on an open highway" loading="eager" decoding="async"></div>
+      <div class="scene__text"><h2 class="scene__title"><span class="w"><span style="--i:0">Distance</span></span> <span class="w"><span style="--i:1">is</span></span> <span class="w"><span style="--i:2">no</span></span> <span class="w"><span style="--i:3">limit.</span></span></h2><p class="scene__sub">Freight trucking across Nigeria</p></div>
+      <a class="scene__card" href="/freight-logistics/" tabindex="-1"><img src="/assets/img/services/freight-highway-640.jpg" alt="" loading="lazy"><span><strong>Freight Trucking</strong><small>Request a quote</small></span><b aria-hidden="true">→</b></a>
+    </div><div class="scene scene--pull" data-scene="2" style="--pos:50% 60%" aria-hidden="true">
+      <div class="scene__media"><img src="/assets/img/services/luxury-bentley.jpg" srcset="/assets/img/services/luxury-bentley-640.jpg 640w, /assets/img/services/luxury-bentley.jpg 1600w" sizes="(max-width: 760px) 100vw, 1200px" alt="Bentley Bentayga luxury SUV on a highway at sunset" loading="lazy" decoding="async"></div>
+      <div class="scene__text"><h2 class="scene__title"><span class="w"><span style="--i:0">Arrive</span></span> <span class="w"><span style="--i:1">in</span></span> <span class="w"><span style="--i:2">style.</span></span></h2><p class="scene__sub">Luxury vehicles for weddings and VIP movement</p></div>
+      <a class="scene__card" href="/book/?service=vehicle-hiring&vehicle=bentley-bentayga" tabindex="-1"><img src="/assets/img/services/luxury-bentley-640.jpg" alt="" loading="lazy"><span><strong>Luxury &amp; Events</strong><small>Bentley Bentayga</small></span><b aria-hidden="true">→</b></a>
+    </div><div class="scene scene--drift" data-scene="3" style="--pos:50% 50%" aria-hidden="true">
+      <div class="scene__media"><img src="/assets/img/services/detailing-foam.jpg" srcset="/assets/img/services/detailing-foam-640.jpg 640w, /assets/img/services/detailing-foam.jpg 1600w" sizes="(max-width: 760px) 100vw, 1200px" alt="Car covered in foam during an exterior wash" loading="lazy" decoding="async"></div>
+      <div class="scene__text"><h2 class="scene__title"><span class="w"><span style="--i:0">Shine</span></span> <span class="w"><span style="--i:1">like</span></span> <span class="w"><span style="--i:2">new.</span></span></h2><p class="scene__sub">Interior and exterior car detailing</p></div>
+      <a class="scene__card" href="/car-detailing/" tabindex="-1"><img src="/assets/img/services/detailing-foam-640.jpg" alt="" loading="lazy"><span><strong>Car Detailing</strong><small>Book a wash</small></span><b aria-hidden="true">→</b></a>
+    </div><div class="scene scene--push" data-scene="4" style="--pos:45% 55%" aria-hidden="true">
+      <div class="scene__media"><img src="/assets/img/fleet/family.jpg" srcset="/assets/img/fleet/family-640.jpg 640w, /assets/img/fleet/family.jpg 1600w" sizes="(max-width: 760px) 100vw, 1200px" alt="White Toyota Sienna minivan on a coastal road" loading="lazy" decoding="async"></div>
+      <div class="scene__text"><h2 class="scene__title"><span class="w"><span style="--i:0">Room</span></span> <span class="w"><span style="--i:1">for</span></span> <span class="w"><span style="--i:2">everyone.</span></span></h2><p class="scene__sub">Space Bus hire for families and groups</p></div>
+      <a class="scene__card" href="/vehicle-hiring/#prices" tabindex="-1"><img src="/assets/img/fleet/family-640.jpg" alt="" loading="lazy"><span><strong>Space Bus</strong><small>From ₦100,000 per trip</small></span><b aria-hidden="true">→</b></a>
+    </div><div class="scene scene--pan-r" data-scene="5" style="--pos:50% 50%" aria-hidden="true">
+      <div class="scene__media"><img src="/assets/img/services/supply-dock.jpg" srcset="/assets/img/services/supply-dock-640.jpg 640w, /assets/img/services/supply-dock.jpg 1600w" sizes="(max-width: 760px) 100vw, 1200px" alt="Goods being loaded at a warehouse dock" loading="lazy" decoding="async"></div>
+      <div class="scene__text"><h2 class="scene__title"><span class="w"><span style="--i:0">Delivered</span></span> <span class="w"><span style="--i:1">on</span></span> <span class="w"><span style="--i:2">time.</span></span></h2><p class="scene__sub">Supply chain and goods movement</p></div>
+      <a class="scene__card" href="/supply-chain/" tabindex="-1"><img src="/assets/img/services/supply-dock-640.jpg" alt="" loading="lazy"><span><strong>Supply Chain</strong><small>Talk to our team</small></span><b aria-hidden="true">→</b></a>
+    </div>
+    <button type="button" class="cinema__pause" data-cinema-pause aria-label="Pause the slideshow">Pause</button>
   </div>
-  <a class="scroll-indicator" href="#intro" aria-label="Scroll to content">Scroll<i></i></a>
+  </div>
 </section>
 
 
