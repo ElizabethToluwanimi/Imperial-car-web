@@ -119,7 +119,7 @@ function layout({ path, title, description, body, transparent = false, schema = 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${esc(title)}</title>
+<title>${esc(title)}</title>${path === '/receipt/' ? '\n<meta name="robots" content="noindex, nofollow">' : ''}
 <meta name="description" content="${esc(description)}">
 ${canonical ? `<link rel="canonical" href="${canonical}">` : ''}
 <meta name="theme-color" content="#071A35">
@@ -947,6 +947,26 @@ pages['/book/'] = () => layout({
 </section>`,
 });
 
+// BOOKING RECEIPT (pickup voucher) ---------------------------------------
+// Opened from the confirmation email / WhatsApp link: /receipt/?ref=LNK-...&code=ABC123
+pages['/receipt/'] = () => layout({
+  path: '/receipt/',
+  title: 'Booking receipt | LNK Imperial Logistics Ltd',
+  description: 'Your LNK Imperial Logistics booking receipt.',
+  body: `<section class="section receipt-page"><div class="container">
+  <div class="receipt-wrap" data-receipt data-address="${esc(company.address.full)}" data-phones="${esc(company.phones.map(p => p.local).join(' · '))}" data-email="${esc(company.email)}">
+    <div class="receipt-loading">Loading your booking receipt…</div>
+  </div>
+  <form class="receipt-find" data-receipt-find hidden>
+    <h2>Find your booking receipt</h2>
+    <p>Enter the booking reference and pickup code from your confirmation email or WhatsApp message.</p>
+    <div class="paid-grid"><div><label for="rf-ref">Booking reference</label><input id="rf-ref" name="ref" placeholder="LNK-…" autocomplete="off" required></div><div><label for="rf-code">Pickup code</label><input id="rf-code" name="code" placeholder="6 characters" maxlength="6" autocomplete="off" required></div></div>
+    <button class="btn btn--navy" type="submit">Show my receipt</button>
+  </form>
+</div></section>
+<script src="/assets/js/receipt.js" defer></script>`,
+});
+
 // LEGAL ---------------------------------------------------------------
 pages['/privacy-policy/'] = () => layout({
   path: '/privacy-policy/',
@@ -1009,8 +1029,8 @@ mkdirSync(join(ROOT, 'assets', 'data'), { recursive: true });
 writeFileSync(join(ROOT, 'assets', 'data', 'content-defaults.json'), JSON.stringify(contentDefaults, null, 2));
 writeFileSync(join(ROOT, 'assets', 'data', 'site-data.json'), JSON.stringify({ fleet: fleet.map(f => ({ ...f, image: fleetImage(f) })), gallery: gallery.map(g => ({ ...g, image: px(g.id, 1200) })), services: services.map(({ slug, title, short }) => ({ slug, title, short })), priceClasses, company: { bank: company.bank } }, null, 2));
 
-const routes = Object.keys(pages).filter(p => !p.endsWith('.html'));
-writeFileSync(join(ROOT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /admin/\n${SITE_URL ? `\nSitemap: ${SITE_URL}/sitemap.xml\n` : ''}`);
+const routes = Object.keys(pages).filter(p => !p.endsWith('.html') && p !== '/receipt/');
+writeFileSync(join(ROOT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /receipt/\n${SITE_URL ? `\nSitemap: ${SITE_URL}/sitemap.xml\n` : ''}`);
 if (SITE_URL) {
   const today = new Date().toISOString().slice(0, 10);
   writeFileSync(join(ROOT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes.map(r => `  <url><loc>${SITE_URL}${r}</loc><lastmod>${today}</lastmod><priority>${r === '/' ? '1.0' : r.includes('privacy') || r.includes('terms') ? '0.3' : '0.8'}</priority></url>`).join('\n')}\n</urlset>\n`);

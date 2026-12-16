@@ -2,7 +2,8 @@
    Mimics the subset of the Supabase client the dashboard uses, with sample data
    kept in this browser only (localStorage). Used ONLY when Supabase is not configured,
    so staff and the client can preview the dashboard. Nothing here reaches the live site. */
-const KEY = 'lnk-admin-demo-v5';
+const KEY = 'lnk-admin-demo-v6';
+const DEMO_RECEIPT = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="520" viewBox="0 0 360 520"><rect width="360" height="520" rx="18" fill="#fff"/><rect width="360" height="90" rx="18" fill="#1DBF73"/><text x="180" y="55" font-family="Arial" font-size="22" fill="#fff" text-anchor="middle" font-weight="bold">Transfer Successful</text><text x="180" y="150" font-family="Arial" font-size="34" fill="#111" text-anchor="middle" font-weight="bold">₦140,000.00</text><g font-family="Arial" font-size="14" fill="#555"><text x="30" y="215">Recipient</text><text x="330" y="215" text-anchor="end" fill="#111">TOKUNBO FLORENCE OLADELE</text><text x="30" y="255">Bank</text><text x="330" y="255" text-anchor="end" fill="#111">OPay</text><text x="30" y="295">Narration</text><text x="330" y="295" text-anchor="end" fill="#111">LNK-DEMO-6PY3A</text><text x="30" y="335">Sender</text><text x="330" y="335" text-anchor="end" fill="#111">SAMPLE CUSTOMER D</text></g><text x="180" y="470" font-family="Arial" font-size="13" fill="#999" text-anchor="middle">DEMO RECEIPT · NOT A REAL PAYMENT</text></svg>');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
 const now = () => new Date().toISOString();
 const daysFromNow = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -13,15 +14,15 @@ async function seed() {
   try { site = await fetch('../assets/data/site-data.json').then(r => r.json()); } catch (e) { /* offline */ }
   const fix = u => (u && u.startsWith('/') ? `..${u}` : u); // works at /admin/ and inside previews
   const bookings = [
-    { reference: 'LNK-DEMO-6PY3A', service_type: 'vehicle-hiring', status: 'new', payment_status: 'payment_submitted', payment_method: 'bank_transfer', payer_name: 'Sample Customer D', payment_reported_at: hoursAgo(1), full_name: 'Sample Customer D', phone: '08030000008', email: 'customer.d@example.com', vehicle_category: 'sedan', pickup_location: 'Mokola, Ibadan', destination: 'Lagos Island', preferred_date: daysFromNow(4), preferred_time: '07:30', return_date: daysFromNow(4), passengers: 2, driver_required: 'Yes', response_method: 'WhatsApp', created_at: hoursAgo(1.5) },
+    { reference: 'LNK-DEMO-6PY3A', service_type: 'vehicle-hiring', status: 'new', payment_status: 'payment_submitted', payment_method: 'bank_transfer', payer_name: 'Sample Customer D', payment_reported_at: hoursAgo(1), receipt_path: 'LNK-DEMO-6PY3A/1734300000000.jpg', amount_paid_kobo: 14000000, full_name: 'Sample Customer D', phone: '08030000008', email: 'customer.d@example.com', vehicle_category: 'sedan', pickup_location: 'Mokola, Ibadan', destination: 'Lagos Island', preferred_date: daysFromNow(4), preferred_time: '07:30', return_date: daysFromNow(4), passengers: 2, driver_required: 'Yes', response_method: 'WhatsApp', created_at: hoursAgo(1.5) },
     { reference: 'LNK-DEMO-4KQ7M', service_type: 'vehicle-hiring', status: 'new', payment_status: 'awaiting_payment', payment_method: 'bank_transfer', full_name: 'Sample Customer A', phone: '08030000001', email: 'customer.a@example.com', vehicle_category: 'mini-suv', pickup_location: 'Bodija, Ibadan', destination: 'Ikeja, Lagos', preferred_date: daysFromNow(3), preferred_time: '09:00', return_date: daysFromNow(5), passengers: 3, driver_required: 'Yes', response_method: 'WhatsApp', notes: 'Airport drop-off on the return day.', created_at: hoursAgo(2) },
     { reference: 'LNK-DEMO-9TR2X', service_type: 'freight-logistics', status: 'under_review', full_name: 'Sample Trading Co.', phone: '08030000002', pickup_location: 'Alakia, Ibadan', destination: 'Abeokuta', goods_description: '40 cartons of packaged goods', preferred_date: daysFromNow(2), response_method: 'Phone call', created_at: hoursAgo(20) },
     { reference: 'LNK-DEMO-3HD8P', service_type: 'car-detailing', status: 'confirmed', full_name: 'Sample Customer B', phone: '08030000003', detailing_package: 'Full vehicle detailing', vehicle_details: 'Toyota Highlander', pickup_location: 'Ring Road, Ibadan', preferred_date: daysFromNow(1), preferred_time: '11:30', response_method: 'WhatsApp', quoted_amount_kobo: 4500000, created_at: hoursAgo(30) },
     { reference: 'LNK-DEMO-7SC5N', service_type: 'supply-chain', status: 'new', full_name: 'Sample Distributor Ltd', phone: '08030000004', company_name: 'Sample Distributor Ltd', enquiry_category: 'Goods movement', preferred_date: daysFromNow(7), response_method: 'Email', email: 'ops@example.com', created_at: hoursAgo(50) },
-    { reference: 'LNK-DEMO-2VB6W', service_type: 'vehicle-hiring', status: 'completed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer C', payment_confirmed_at: hoursAgo(190), confirmation_email_sent_at: hoursAgo(190), quoted_amount_kobo: 18000000, email: 'customer.c@example.com', full_name: 'Sample Customer C', phone: '08030000005', vehicle_category: 'space-bus', pickup_location: 'Challenge, Ibadan', preferred_date: daysFromNow(-6), return_date: daysFromNow(-4), passengers: 6, driver_required: 'No', response_method: 'Phone call', created_at: hoursAgo(200) },
-    { reference: 'LNK-DEMO-8HN4E', service_type: 'vehicle-hiring', status: 'on_hire', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer E', quoted_amount_kobo: 25000000, payment_confirmed_at: hoursAgo(50), confirmation_email_sent_at: hoursAgo(50), hired_out_at: hoursAgo(30), assigned_vehicle: 'Toyota Sienna · demo plate', driver_name: 'Demo Driver 1', driver_phone: '08030000020', full_name: 'Sample Customer E', phone: '08030000009', email: 'customer.e@example.com', vehicle_category: 'space-bus', pickup_location: 'Bodija, Ibadan', destination: 'Lagos Island', preferred_date: daysFromNow(-1), preferred_time: '06:00', return_date: daysFromNow(0), passengers: 6, driver_required: 'Yes', response_method: 'WhatsApp', created_at: hoursAgo(70) },
-    { reference: 'LNK-DEMO-5WQ1J', service_type: 'vehicle-hiring', status: 'confirmed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer F', quoted_amount_kobo: 14000000, payment_confirmed_at: hoursAgo(20), confirmation_email_sent_at: hoursAgo(20), assigned_vehicle: 'Toyota Camry · demo plate', driver_name: 'Demo Driver 2', driver_phone: '08030000021', full_name: 'Sample Customer F', phone: '08030000010', email: 'customer.f@example.com', vehicle_category: 'sedan', pickup_location: 'Ring Road, Ibadan', destination: 'Akure', preferred_date: daysFromNow(0), preferred_time: '09:30', return_date: daysFromNow(1), passengers: 3, driver_required: 'Yes', response_method: 'Phone call', created_at: hoursAgo(40) },
-    { reference: 'LNK-DEMO-1KT9V', service_type: 'vehicle-hiring', status: 'confirmed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer G', quoted_amount_kobo: 22000000, payment_confirmed_at: hoursAgo(6), confirmation_email_sent_at: hoursAgo(6), full_name: 'Sample Customer G', phone: '08030000011', email: 'customer.g@example.com', vehicle_category: 'suv', pickup_location: 'Jericho, Ibadan', destination: 'Ekiti', preferred_date: daysFromNow(3), preferred_time: '08:00', return_date: daysFromNow(5), passengers: 4, driver_required: 'Yes', response_method: 'WhatsApp', created_at: hoursAgo(9) },
+    { reference: 'LNK-DEMO-2VB6W', pickup_code: 'B6V2WX', service_type: 'vehicle-hiring', status: 'completed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer C', payment_confirmed_at: hoursAgo(190), confirmation_email_sent_at: hoursAgo(190), quoted_amount_kobo: 18000000, email: 'customer.c@example.com', full_name: 'Sample Customer C', phone: '08030000005', vehicle_category: 'space-bus', pickup_location: 'Challenge, Ibadan', preferred_date: daysFromNow(-6), return_date: daysFromNow(-4), passengers: 6, driver_required: 'No', response_method: 'Phone call', created_at: hoursAgo(200) },
+    { reference: 'LNK-DEMO-8HN4E', pickup_code: 'H8N4EQ', service_type: 'vehicle-hiring', status: 'on_hire', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer E', quoted_amount_kobo: 25000000, payment_confirmed_at: hoursAgo(50), confirmation_email_sent_at: hoursAgo(50), hired_out_at: hoursAgo(30), assigned_vehicle: 'Toyota Sienna · demo plate', driver_name: 'Demo Driver 1', driver_phone: '08030000020', full_name: 'Sample Customer E', phone: '08030000009', email: 'customer.e@example.com', vehicle_category: 'space-bus', pickup_location: 'Bodija, Ibadan', destination: 'Lagos Island', preferred_date: daysFromNow(-1), preferred_time: '06:00', return_date: daysFromNow(0), passengers: 6, driver_required: 'Yes', response_method: 'WhatsApp', created_at: hoursAgo(70) },
+    { reference: 'LNK-DEMO-5WQ1J', pickup_code: 'W5Q2JT', service_type: 'vehicle-hiring', status: 'confirmed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer F', quoted_amount_kobo: 14000000, payment_confirmed_at: hoursAgo(20), confirmation_email_sent_at: hoursAgo(20), assigned_vehicle: 'Toyota Camry · demo plate', driver_name: 'Demo Driver 2', driver_phone: '08030000021', full_name: 'Sample Customer F', phone: '08030000010', email: 'customer.f@example.com', vehicle_category: 'sedan', pickup_location: 'Ring Road, Ibadan', destination: 'Akure', preferred_date: daysFromNow(0), preferred_time: '09:30', return_date: daysFromNow(1), passengers: 3, driver_required: 'Yes', response_method: 'Phone call', created_at: hoursAgo(40) },
+    { reference: 'LNK-DEMO-1KT9V', pickup_code: 'K7T9VM', service_type: 'vehicle-hiring', status: 'confirmed', payment_status: 'paid', payment_method: 'bank_transfer', payer_name: 'Sample Customer G', quoted_amount_kobo: 22000000, payment_confirmed_at: hoursAgo(6), confirmation_email_sent_at: hoursAgo(6), full_name: 'Sample Customer G', phone: '08030000011', email: 'customer.g@example.com', vehicle_category: 'suv', pickup_location: 'Jericho, Ibadan', destination: 'Ekiti', preferred_date: daysFromNow(3), preferred_time: '08:00', return_date: daysFromNow(5), passengers: 4, driver_required: 'Yes', response_method: 'WhatsApp', created_at: hoursAgo(9) },
   ].map(b => ({ id: uid(), payment_status: 'not_required', admin_notes: null, quoted_amount_kobo: null, updated_at: b.created_at, source_page: '/book/', ...b }));
   return {
     admin_profiles: [{ id: 'demo-owner', full_name: 'Demo Owner', role: 'owner', created_at: now() }],
@@ -113,21 +114,32 @@ export async function createDemoClient() {
   const user = { id: 'demo-owner', email: 'owner@demo.lnk' };
   return {
     from: table => new Query(db, table),
+    // Demo version of the database function that confirms a payment and issues the pickup code
+    rpc: async (fn, args = {}) => {
+      if (fn !== 'admin_confirm_payment') return { data: null, error: { message: 'Not available in the demo' } };
+      const b = db.bookings.find(x => x.id === args.p_booking_id);
+      if (!b) return { data: null, error: { message: 'Booking not found.' } };
+      const was = b.status;
+      b.payment_status = 'paid'; b.status = ['completed', 'on_hire'].includes(b.status) ? b.status : 'confirmed';
+      b.payment_confirmed_at = b.payment_confirmed_at || now();
+      if (args.p_amount_naira) b.quoted_amount_kobo = Math.round(Number(args.p_amount_naira) * 100);
+      const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      b.pickup_code = b.pickup_code || Array.from({ length: 6 }, () => A[Math.floor(Math.random() * A.length)]).join('');
+      b.receipt_issued_at = b.receipt_issued_at || now();
+      if (was !== b.status) db.booking_status_history.push({ id: uid(), booking_id: b.id, from_status: was, to_status: b.status, created_at: now() });
+      persist(db);
+      return { data: b, error: null };
+    },
     // Demo: confirm a bank-transfer payment. No email is really sent in the demo.
     functions: {
       invoke: async (name, { body } = {}) => {
-        if (name !== 'confirm-booking') return { data: null, error: { message: 'Not available in the demo' } };
+        if (name !== 'send-booking-receipt') return { data: null, error: { message: 'Not available in the demo' } };
         const b = db.bookings.find(x => x.id === body.booking_id);
         if (!b) return { data: { error: 'Booking not found' }, error: null };
         if (!b.email) return { data: { error: 'This booking has no email address.' }, error: null };
-        const was = b.status;
-        b.payment_status = 'paid'; b.status = ['completed', 'on_hire'].includes(b.status) ? b.status : 'confirmed';
-        b.payment_confirmed_at = b.payment_confirmed_at || now();
-        if (body.amount_naira) b.quoted_amount_kobo = Math.round(Number(body.amount_naira) * 100);
-        if (was !== b.status) db.booking_status_history.push({ id: uid(), booking_id: b.id, from_status: was, to_status: b.status, created_at: now() });
-        b.confirmation_email_sent_at = now();
-        persist(db);
-        return { data: { ok: true, emailSent: true, demo: true, booking: b }, error: null };
+        if (b.payment_status !== 'paid') return { data: { error: 'Confirm the payment first.' }, error: null };
+        b.confirmation_email_sent_at = now(); persist(db);
+        return { data: { ok: true, emailSent: true, demo: true }, error: null };
       },
     },
     auth: {
@@ -147,6 +159,8 @@ export async function createDemoClient() {
           return { data: { path }, error: null };
         },
         getPublicUrl: path => ({ data: { publicUrl: (db.__uploads || {})[path] || '' } }),
+        // Demo: every customer transfer receipt shows the same sample picture
+        createSignedUrl: async () => ({ data: { signedUrl: DEMO_RECEIPT }, error: null }),
         remove: async () => ({ error: null }),
       }),
     },

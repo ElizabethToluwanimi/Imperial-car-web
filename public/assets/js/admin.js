@@ -11,6 +11,10 @@ const SERVICES = { 'vehicle-hiring': 'Vehicle Hiring', 'freight-logistics': 'Fre
 const BOOKING_STATUSES = [['new', 'New Request'], ['under_review', 'Under Review'], ['confirmed', 'Confirmed'], ['on_hire', 'On Hire'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
 const CLASS_NAMES = { 'sedan': 'Sedan', 'mini-suv': 'Mini SUV', 'suv': 'SUV', 'space-bus': 'Space Bus', 'bentley-bentayga': 'Bentley Bentayga', 'foton-bus': 'Foton Bus', 'not-sure': 'Not sure yet' };
 const clsName = c => CLASS_NAMES[c] || c || '—';
+// Link to the customer's booking receipt page, and a WhatsApp message that sends it to them
+const receiptUrl = b => `${new URL('../receipt/' + (/\.html$/.test(location.pathname) ? 'index.html' : ''), location.href).href}?ref=${encodeURIComponent(b.reference)}&code=${encodeURIComponent(b.pickup_code || '')}`;
+const waNumber = phone => { const d = String(phone || '').replace(/\D/g, ''); return d.startsWith('234') ? d : d.startsWith('0') ? `234${d.slice(1)}` : d; };
+const receiptWa = b => `https://wa.me/${waNumber(b.phone)}?text=${encodeURIComponent(`Hello ${String(b.full_name || '').split(' ')[0]}, your payment for booking ${b.reference} has been confirmed. Your car is booked.\n\nYour booking receipt: ${receiptUrl(b)}\nPickup code: ${b.pickup_code}\n\nPlease show this receipt and a valid ID at our office to collect your vehicle.\nLNK Imperial Logistics Ltd`)}`;
 // today's date in Lagos (YYYY-MM-DD), and n days from it
 const lagosDay = (n = 0) => { const d = new Date(Date.now() + 3600e3 + n * 864e5); return d.toISOString().slice(0, 10); };
 const dayLabel = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -214,6 +218,8 @@ async function openBooking(reference) {
   const { data: b, error } = await sb.from('bookings').select('*').eq('reference', reference).single();
   if (error) return fail(error, 'Could not open booking');
   const { data: hist } = await sb.from('booking_status_history').select('*').eq('booking_id', b.id).order('created_at');
+  let proofUrl = '';
+  if (b.receipt_path) { try { const { data: su } = await sb.storage.from('payment-receipts').createSignedUrl(b.receipt_path, 900); proofUrl = (su && su.signedUrl) || ''; } catch (e) { /* receipt link unavailable */ } }
   const rows = [
     ['Service', SERVICES[b.service_type]], ['Customer', b.full_name], ['Phone', b.phone], ['Email', b.email], ['Preferred response', b.response_method],
     ['Vehicle category', b.vehicle_category], ['Company', b.company_name], ['Requirement', b.enquiry_category], ['Detailing service', b.detailing_package], ['Vehicle', b.vehicle_details],
@@ -221,7 +227,7 @@ async function openBooking(reference) {
     ['Preferred date', b.preferred_date], ['Preferred time', b.preferred_time], ['Return date', b.return_date], ['Passengers', b.passengers], ['Driver required', b.driver_required],
     ['Customer notes', b.notes], ['Submitted from', b.source_page], ['Received', fmtDate(b.created_at)], ['Payment status', PAY_LABELS[b.payment_status] || b.payment_status.replace(/_/g, ' ')],
     ['Assigned vehicle', b.assigned_vehicle], ['Driver', [b.driver_name, b.driver_phone].filter(Boolean).join(' · ')], ['Went out', b.hired_out_at ? fmtDate(b.hired_out_at) : ''], ['Returned', b.returned_at ? fmtDate(b.returned_at) : ''],
-    ['Paid from (account name)', b.payer_name], ['Customer reported payment', b.payment_reported_at ? fmtDate(b.payment_reported_at) : ''],
+    ['Paid from (account name)', b.payer_name], ['Amount customer says they paid', b.amount_paid_kobo ? ngnWhole(b.amount_paid_kobo) : ''], ['Pickup code', b.pickup_code], ['Customer reported payment', b.payment_reported_at ? fmtDate(b.payment_reported_at) : ''],
     ['Payment confirmed', b.payment_confirmed_at ? fmtDate(b.payment_confirmed_at) : ''], ['Booking email sent', b.confirmation_email_sent_at ? fmtDate(b.confirmation_email_sent_at) : ''],
   ].filter(([, v]) => v !== null && v !== undefined && v !== '');
   const waMsg = `Hello ${b.full_name.split(' ')[0]}, this is LNK Imperial Logistics Ltd regarding your request ${b.reference}.`;
@@ -229,7 +235,7 @@ async function openBooking(reference) {
   <p><span class="badge b-${b.status}">${statusLabel(b.status)}</span></p>
   <div class="btn-row" style="margin:14px 0 22px"><a class="btn btn--sm btn--navy" href="tel:${esc(b.phone)}">Call customer</a><a class="btn btn--sm btn--whatsapp" target="_blank" rel="noopener" href="https://wa.me/${waIntl(b.phone)}?text=${encodeURIComponent(waMsg)}">WhatsApp customer</a>${b.email ? `<a class="btn btn--sm btn--outline" href="mailto:${esc(b.email)}?subject=${encodeURIComponent(`Your request ${b.reference}`)}">Email</a>` : ''}</div>
   <dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-  ${b.service_type === 'vehicle-hiring' && b.status !== 'cancelled' ? payPanel(b) : ''}
+  ${b.service_type === 'vehicle-hiring' && b.status !== 'cancelled' ? payPanel(b, proofUrl) : ''}
   <form class="form-stack card" data-bk-form>
     <h3 style="margin:0">Update request</h3>
     <div class="row2"><div class="field"><label>Status</label><select name="status">${BOOKING_STATUSES.map(([v, l]) => `<option value="${v}"${b.status === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -243,16 +249,23 @@ async function openBooking(reference) {
   const pf = $('[data-confirm-pay]');
   if (pf) pf.addEventListener('submit', async e => {
     e.preventDefault();
-    const btn = $('button[type=submit]', pf), amount = pf.amount.value.trim();
-    if (amount && !(parseFloat(amount) > 0)) return toast('Enter a valid amount or leave it empty', true);
-    if (b.payment_status !== 'payment_submitted' && b.payment_status !== 'paid' && !confirm('The customer has not reported this payment yet. Confirm it anyway?')) return;
+    const btn = $('button[type=submit]', pf), amount = (pf.amount ? pf.amount.value : '').replace(/[^\d.]/g, '');
+    if (!(parseFloat(amount) > 0)) return toast('Enter the amount you received in the bank app', true);
+    if (b.payment_status !== 'payment_submitted' && !confirm('The customer has not uploaded a receipt for this booking. Confirm the payment anyway?')) return;
     btn.disabled = true; btn.textContent = 'Confirming…';
-    const { data: r, error: err } = await sb.functions.invoke('confirm-booking', { body: { booking_id: b.id, amount_naira: amount || null, resend: b.payment_status === 'paid' } });
-    btn.disabled = false;
-    if (err || !r || r.error) { btn.textContent = 'Confirm payment & email customer'; return fail(err || { message: r && r.error }, 'Could not confirm'); }
-    toast(r.emailSent ? `Booking confirmed, and "your car is booked" email sent to ${b.email}${r.demo ? ' (demo: no real email is sent)' : ''}` : (r.alreadySent ? 'Already confirmed. The email was sent before.' : `Booking confirmed. ${r.reason || 'Email not sent.'}`), !r.emailSent && !r.alreadySent);
-    closeDrawer(); refreshCounts();
-    if (location.hash === '#bookings') loadBookings($('[data-panel]')); else go(location.hash.slice(1));
+    const { data: nb, error: err } = await sb.rpc('admin_confirm_payment', { p_booking_id: b.id, p_amount_naira: parseFloat(amount) });
+    if (err || !nb) { btn.disabled = false; btn.textContent = 'Confirm payment & issue receipt'; return fail(err || {}, 'Could not confirm'); }
+    const sent = await emailReceipt(b.id);
+    toast(sent.ok ? `Payment confirmed. Booking receipt emailed to ${b.email}${sent.demo ? ' (demo: no real email is sent)' : ''}. You can also send it on WhatsApp.` : 'Payment confirmed and booking receipt issued. Email is not set up yet, so tap "Send receipt on WhatsApp".', !sent.ok);
+    refreshCounts(); openBooking(b.reference);
+    const panel = $('[data-panel]'); if (panel && location.hash) go(location.hash.slice(1));
+  });
+  const em = $('[data-email-receipt]');
+  if (em) em.addEventListener('click', async () => {
+    em.disabled = true; em.textContent = 'Sending…';
+    const sent = await emailReceipt(b.id);
+    em.disabled = false; em.textContent = 'Email receipt again';
+    toast(sent.ok ? `Booking receipt emailed to ${b.email}${sent.demo ? ' (demo)' : ''}` : (sent.reason || 'Email is not set up yet. Send the receipt on WhatsApp instead.'), !sent.ok);
   });
   $('[data-bk-form]').addEventListener('submit', async e => {
     e.preventDefault();
@@ -269,18 +282,38 @@ async function openBooking(reference) {
   });
 }
 
-function payPanel(b) {
+// Send the booking receipt by email (Edge Function "send-booking-receipt"). Returns { ok, reason }.
+async function emailReceipt(id) {
+  try {
+    const { data: r, error } = await sb.functions.invoke('send-booking-receipt', { body: { booking_id: id } });
+    if (error || !r || r.error) return { ok: false, reason: (r && (r.reason || r.error)) || '' };
+    return { ok: !!r.emailSent, demo: r.demo, reason: r.reason };
+  } catch (e) { return { ok: false }; }
+}
+function payPanel(b, proofUrl) {
   const paid = b.payment_status === 'paid';
-  return `<form class="card pay-panel${paid ? ' is-paid' : ''}" data-confirm-pay>
-    <h3 style="margin:0 0 6px">${paid ? 'Payment confirmed ✓' : 'Bank transfer payment'}</h3>
-    <p class="muted" style="margin:0 0 12px">${paid
-      ? `Confirmed ${fmtDate(b.payment_confirmed_at)}.${b.confirmation_email_sent_at ? ` "Your car is booked" email sent to ${esc(b.email)}.` : ' The email has not been sent yet.'}`
-      : b.payment_status === 'payment_submitted'
-        ? `The customer says they paid${b.payer_name ? ` from an account named <strong>${esc(b.payer_name)}</strong>` : ''}. Check the bank app for a transfer with reference <strong>${esc(b.reference)}</strong>. When you see it, confirm below and ${esc(b.email || 'the customer')} gets the "your car is booked" email.`
-        : 'Waiting for the customer to pay. If they paid but did not tap "I\'ve made the transfer" (for example, they sent the receipt on WhatsApp), you can still confirm here once you see the money.'}</p>
-    ${paid ? '' : `<div class="field"><label>Amount received (₦) <span class="opt">optional, shown in the email</span></label><input name="amount" type="number" min="0" step="1" value="${b.quoted_amount_kobo ? b.quoted_amount_kobo / 100 : ''}"></div>`}
-    ${paid ? '<input type="hidden" name="amount" value="">' : ''}
-    <button class="btn ${paid ? 'btn--outline' : 'btn--navy'}" type="submit"${!b.email ? ' disabled title="No email on this booking"' : ''}>${paid ? (b.confirmation_email_sent_at ? 'Resend booking email' : 'Send booking email') : 'Confirm payment & email customer'}</button>
+  const proof = b.receipt_path ? (proofUrl
+    ? (/\.pdf$/i.test(b.receipt_path) ? `<a class="btn btn--sm btn--outline" href="${esc(proofUrl)}" target="_blank" rel="noopener">Open uploaded receipt (PDF)</a>` : `<a href="${esc(proofUrl)}" target="_blank" rel="noopener" class="proof"><img src="${esc(proofUrl)}" alt="Customer's uploaded transfer receipt"><span>Open full size</span></a>`)
+    : '<p class="muted">Receipt uploaded, but it could not be loaded right now.</p>') : '';
+  if (paid) return `<div class="card pay-panel is-paid">
+    <h3 style="margin:0 0 6px">Payment confirmed ✓</h3>
+    <p class="muted" style="margin:0 0 12px">Confirmed ${fmtDate(b.payment_confirmed_at)}${b.quoted_amount_kobo ? ` · ${ngnWhole(b.quoted_amount_kobo)}` : ''}. The customer shows the booking receipt at the office; check the pickup code before handing over the car.</p>
+    ${b.pickup_code ? `<div class="pickup-code"><span>Pickup code</span><strong>${esc(b.pickup_code)}</strong></div>
+    <div class="btn-row" style="margin-top:12px">
+      <a class="btn btn--sm btn--navy" href="${esc(receiptUrl(b))}" target="_blank" rel="noopener">Open booking receipt</a>
+      <a class="btn btn--sm btn--wa" href="${esc(receiptWa(b))}" target="_blank" rel="noopener">Send receipt on WhatsApp</a>
+      <button type="button" class="btn btn--sm btn--outline" data-email-receipt${!b.email ? ' disabled title="No email on this booking"' : ''}>${b.confirmation_email_sent_at ? 'Email receipt again' : 'Email receipt'}</button>
+    </div>` : ''}
+    ${proof ? `<details style="margin-top:12px"><summary>Customer's transfer receipt</summary><div style="margin-top:8px">${proof}</div></details>` : ''}
+  </div>`;
+  return `<form class="card pay-panel" data-confirm-pay>
+    <h3 style="margin:0 0 6px">Bank transfer payment</h3>
+    ${b.payment_status === 'payment_submitted'
+      ? `<p class="muted" style="margin:0 0 10px">The customer uploaded a receipt${b.amount_paid_kobo ? ` for <strong>${ngnWhole(b.amount_paid_kobo)}</strong>` : ''}${b.payer_name ? ` from an account named <strong>${esc(b.payer_name)}</strong>` : ''}. <strong>Check the bank app</strong> for a transfer with reference <strong>${esc(b.reference)}</strong> before confirming. A screenshot alone is not proof of payment.</p>${proof}`
+      : `<p class="muted" style="margin:0 0 10px">Waiting for the customer to pay and upload a receipt. If they paid another way (for example, they brought the receipt to the office), you can still confirm once the money is in the account.</p>`}
+    <div class="field" style="margin-top:12px"><label>Amount received in the bank app (₦)</label><input name="amount" inputmode="numeric" value="${b.amount_paid_kobo ? b.amount_paid_kobo / 100 : (b.quoted_amount_kobo ? b.quoted_amount_kobo / 100 : '')}"></div>
+    <button class="btn btn--navy" type="submit">Confirm payment &amp; issue receipt</button>
+    <p class="muted" style="margin:10px 0 0;font-size:.82rem">This issues a booking receipt with a pickup code, emails it to the customer (once email is set up) and lets you send it on WhatsApp.</p>
   </form>`;
 }
 
@@ -320,7 +353,13 @@ TABS.hires = async panel => {
   const week = Array.from({ length: 7 }, (_, i) => lagosDay(i));
   const sendBtn = b => `<button class="btn btn--sm btn--navy" data-act="out" data-id="${b.id}">Send out</button>`;
   const backBtn = b => `<button class="btn btn--sm btn--outline" data-act="back" data-id="${b.id}">Mark returned</button>`;
-  panel.innerHTML = `<div class="banner">Track every vehicle hire: what goes out today, what is on the road, what is due back, and what is coming up. Open a booking to record the exact car (plate number) and driver. <strong>Send out</strong> marks a car as On Hire; <strong>Mark returned</strong> completes the hire.</div>
+  panel.innerHTML = `<form class="card verify" data-verify>
+    <h2 style="margin:0 0 4px">Verify a booking receipt</h2>
+    <p class="muted" style="margin:0 0 12px">When a customer comes to collect a car, type the pickup code from their booking receipt (or their booking reference).</p>
+    <div class="verify__row"><input name="code" placeholder="e.g. K7M4QX or LNK-…" autocomplete="off" aria-label="Pickup code or booking reference"><button class="btn btn--navy" type="submit">Check</button></div>
+    <div data-verify-out></div>
+  </form>
+  <div class="banner">Track every vehicle hire: what goes out today, what is on the road, what is due back, and what is coming up. Open a booking to record the exact car (plate number) and driver. <strong>Send out</strong> marks a car as On Hire; <strong>Mark returned</strong> completes the hire.</div>
   <div class="stats">
     <div class="stat"><b>${goingOut.length}</b><span>Going out today${goingOut.some(b => b.preferred_date < today) ? ' (incl. late)' : ''}</span></div>
     <div class="stat"><b>${onHire.length}</b><span>On hire now</span></div>
@@ -335,6 +374,25 @@ TABS.hires = async panel => {
   <div class="card"><h2>Upcoming</h2>${hireTable(upcoming, () => '', 'No hires booked for the next 14 days.')}</div>
   <div class="card"><h2>Recently completed</h2>${hireTable(done, () => '', 'No completed hires yet.')}</div>`;
   $$('[data-open]', panel).forEach(r => r.addEventListener('click', e => { if (e.target.closest('[data-act]')) return; openBooking(r.dataset.open); }));
+  $('[data-verify]', panel).addEventListener('submit', async e => {
+    e.preventDefault();
+    const out = $('[data-verify-out]', panel), q = e.target.code.value.trim().toUpperCase();
+    if (!q) return;
+    const { data: v } = await sb.from('bookings').select('*').eq(q.startsWith('LNK-') ? 'reference' : 'pickup_code', q).maybeSingle();
+    if (!v) { out.innerHTML = `<div class="verify__res bad">No booking found for <strong>${esc(q)}</strong>. Do not hand over a car.</div>`; return; }
+    const ok = v.payment_status === 'paid' && v.service_type === 'vehicle-hiring' && v.status !== 'cancelled';
+    out.innerHTML = `<div class="verify__res ${ok ? 'good' : 'bad'}">
+      <strong>${ok ? '✓ Valid, paid booking' : '✕ Not valid for collection'}</strong>
+      <div class="verify__grid"><span>Reference</span><b class="mono">${esc(v.reference)}</b><span>Customer</span><b>${esc(v.full_name)} · ${esc(v.phone)}</b><span>Vehicle</span><b>${esc(clsName(v.vehicle_category))}${v.assigned_vehicle ? ` · ${esc(v.assigned_vehicle)}` : ''}</b><span>Pickup</span><b>${esc(v.preferred_date || '')} ${v.preferred_time ? esc(String(v.preferred_time).slice(0, 5)) : ''}</b><span>Amount</span><b>${v.quoted_amount_kobo ? ngnWhole(v.quoted_amount_kobo) : '—'}</b><span>Status</span><b>${statusLabel(v.status)} ${payBadge(v.payment_status)}</b></div>
+      ${!ok ? `<p>${v.payment_status !== 'paid' ? 'The payment has not been confirmed.' : 'This booking was cancelled.'}</p>` : ''}
+      ${v.status === 'on_hire' ? '<p>This car has already been handed over.</p>' : ''}${v.status === 'completed' ? '<p>This hire is already completed.</p>' : ''}
+      <p class="muted" style="font-size:.85rem">Check the customer's photo ID matches <strong>${esc(v.full_name)}</strong>.</p>
+      <div class="btn-row">${ok && !['on_hire', 'completed'].includes(v.status) ? `<button type="button" class="btn btn--sm btn--navy" data-handover="${v.id}">Hand over car (mark On Hire)</button>` : ''}<button type="button" class="btn btn--sm btn--outline" data-open-v="${esc(v.reference)}">Open booking</button></div>
+    </div>`;
+    const ho = $('[data-handover]', out);
+    if (ho) ho.addEventListener('click', async () => { ho.disabled = true; const { error } = await sb.from('bookings').update({ status: 'on_hire', ...hireStamps(v, 'on_hire') }).eq('id', v.id); if (error) { ho.disabled = false; return fail(error, 'Could not update'); } toast(`${v.reference} handed over. Now On Hire`); TABS.hires(panel); });
+    $('[data-open-v]', out).addEventListener('click', () => openBooking(v.reference));
+  });
   $$('[data-act]', panel).forEach(btn => btn.addEventListener('click', async e => {
     e.stopPropagation();
     const b = all.find(x => x.id === btn.dataset.id); if (!b) return;

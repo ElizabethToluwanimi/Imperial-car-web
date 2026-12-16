@@ -1135,3 +1135,74 @@ body.has-chat .wa-float { bottom: 92px; }
   .picker { padding: 0; align-items: end; }
   .picker__box { border-radius: 22px 22px 0 0; max-height: 94dvh; }
 }
+
+/* Receipt upload on the payment screen */
+.paid-form h3 { font-family: var(--font-display); font-size: 1.25rem; margin: 0 0 4px; color: #fff; }
+.paid-help { color: #C9D2E3; font-size: .9rem; margin: 0 0 12px; }
+.paid-help strong { color: #fff; }
+.upload-drop { position: relative; display: flex; align-items: center; gap: 14px; border: 2px dashed rgba(212,175,55,.55); border-radius: 14px; padding: 14px 16px; cursor: pointer; background: rgba(255,255,255,.04); transition: background .2s, border-color .2s; margin-bottom: 12px; }
+.upload-drop:hover, .upload-drop:focus-within { background: rgba(212,175,55,.08); border-color: var(--gold); }
+.upload-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.upload-drop__icon { flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--gold-grad); color: var(--navy-900); font-weight: 800; }
+.upload-drop__text { display: grid; color: #fff; font-size: .95rem; min-width: 0; }
+.upload-drop__text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-drop__text small { color: #9AA6BC; font-size: .8rem; }
+.upload-drop__preview { margin-left: auto; width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); }
+.upload-drop.has-file { border-style: solid; }
+.paid-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.paid-grid label { display: block; font-size: .8rem; color: #C9D2E3; margin-bottom: 5px; }
+.paid-grid input { width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; padding: 0 14px; font: inherit; }
+.paid-status a { color: var(--gold-soft); }
+.pay-amount a { color: var(--gold-soft); }
+.paid-done { margin-top: 18px; }
+.paid-done .next-steps { margin: 10px 0 14px; padding-left: 20px; line-height: 1.6; }
+@media (max-width: 560px) { .paid-grid { grid-template-columns: 1fr; } }
+
+/* ===== Booking receipt page ===== */
+.receipt-page { padding-top: calc(var(--header-h) + 40px); background: #F1F3F7; min-height: 70vh; }
+.receipt-wrap { max-width: 720px; margin: 0 auto; }
+.receipt-loading, .receipt-error { background: #fff; border-radius: 16px; padding: 22px; text-align: center; color: #5A6477; }
+.receipt-error { color: #A12626; margin-bottom: 18px; }
+.receipt-find { max-width: 720px; margin: 0 auto; background: #fff; border-radius: 18px; padding: 24px; }
+.receipt-find h2 { font-family: var(--font-display); color: var(--navy-900); margin: 0 0 6px; }
+.receipt-find .paid-grid label { color: #172033; }
+.receipt-find .paid-grid input { background: #fff; color: #172033; border-color: #D5DAE3; }
+.receipt { background: #fff; border-radius: 20px; padding: clamp(20px, 4vw, 38px); box-shadow: 0 30px 60px -30px rgba(7,26,53,.35); border-top: 6px solid var(--gold); color: #172033; }
+.receipt__head { display: flex; gap: 14px; align-items: center; padding-bottom: 16px; border-bottom: 1px solid #E3E6EC; }
+.receipt__logo { width: 60px; height: 60px; object-fit: contain; background: var(--navy-900); border-radius: 12px; padding: 6px; }
+.receipt__head div { display: grid; font-size: .8rem; color: #5A6477; }
+.receipt__head strong { font-size: 1.05rem; color: var(--navy-900); }
+.receipt__title { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 14px; }
+.receipt__title h1 { font-family: var(--font-display); font-size: clamp(1.6rem, 4vw, 2.1rem); color: var(--navy-900); margin: 0; }
+.receipt__paid { border: 3px solid #127A4B; color: #127A4B; font-weight: 800; letter-spacing: .2em; padding: 4px 14px; border-radius: 8px; transform: rotate(-6deg); }
+.receipt__codes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px; }
+.receipt__codes div { background: #F7F8FA; border-radius: 14px; padding: 12px 16px; display: grid; }
+.receipt__codes span, .receipt__total span { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: #5A6477; font-weight: 700; }
+.receipt__codes strong { font-size: 1.15rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--navy-900); }
+.receipt__pickup { background: var(--navy-900) !important; }
+.receipt__pickup span { color: #C9D2E3 !important; }
+.receipt__pickup strong { color: var(--gold-soft) !important; font-size: 1.9rem !important; letter-spacing: .18em; }
+.receipt__rows { margin: 0 0 16px; display: grid; gap: 0; }
+.receipt__rows div { display: grid; grid-template-columns: 140px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px dashed #E3E6EC; }
+.receipt__rows dt { color: #5A6477; font-size: .88rem; }
+.receipt__rows dd { margin: 0; font-weight: 600; }
+.receipt__total { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #FFF8E6; border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; }
+.receipt__total div { display: grid; }
+.receipt__total strong { color: var(--navy-900); }
+.receipt__total div:first-child strong { font-size: 1.4rem; color: #127A4B; }
+.receipt__note { font-size: .9rem; background: #F3F6FF; border-radius: 12px; padding: 12px 14px; line-height: 1.55; }
+.receipt__done { margin-top: 12px; background: #E3F6EC; color: #127A4B; padding: 10px 14px; border-radius: 10px; font-weight: 700; }
+.receipt__foot { margin-top: 16px; font-size: .8rem; color: #5A6477; text-align: center; }
+.receipt-actions { text-align: center; margin: 22px 0; }
+@media (max-width: 560px) {
+  .receipt__codes, .receipt__total { grid-template-columns: 1fr; }
+  .receipt__rows div { grid-template-columns: 110px 1fr; }
+}
+@media print {
+  .site-header, .site-footer, .wa-float, .lnk-chat, .receipt-actions, .chat-launch, .chat-bubble { display: none !important; }
+  .receipt-page { padding: 0; background: #fff; }
+  .receipt { box-shadow: none; border: 1px solid #ccc; }
+  body { background: #fff; }
+}
+.pay-box .upload-drop__text strong, .pay-box .paid-form h3, .pay-box .paid-done strong { color: #fff !important; }
+.pay-box .upload-drop { flex-direction: row; }

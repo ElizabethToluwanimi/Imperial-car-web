@@ -17,10 +17,11 @@ async function backend(route) {
   const url = new URL(req.url());
   if (url.pathname.startsWith('/rest/v1/rpc/')) {
     const fn = url.pathname.split('/').pop();
-    if (!['submit_booking', 'submit_contact_enquiry', 'report_bank_transfer'].includes(fn)) return route.fulfill({ status: 404, body: '{}' });
+    if (!['submit_booking', 'submit_contact_enquiry', 'report_bank_transfer', 'get_booking_receipt'].includes(fn)) return route.fulfill({ status: 404, body: '{}' });
     const body = JSON.parse(req.postData());
     const b64v = v => `convert_from(decode('${Buffer.from(String(v)).toString('base64')}','base64'),'UTF8')`;
-    const args = fn === 'report_bank_transfer' ? `${b64v(body.p_reference)}, ${b64v(body.p_phone)}, ${b64v(body.p_payer_name)}` : `${b64v(JSON.stringify(body.payload))}::jsonb`;
+    const args = fn === 'report_bank_transfer' ? `${b64v(body.p_reference)}, ${b64v(body.p_phone)}, ${b64v(body.p_payer_name)}, ${b64v(body.p_receipt_path)}, ${body.p_amount_naira == null ? 'null' : Number(body.p_amount_naira)}`
+      : fn === 'get_booking_receipt' ? `${b64v(body.p_reference)}, ${b64v(body.p_code)}` : `${b64v(JSON.stringify(body.payload))}::jsonb`;
     try {
       const out = psql(`set role anon; select public.${fn}(${args});`);
       return route.fulfill({ status: 200, contentType: 'application/json', body: out.split('\n').pop() });
@@ -28,6 +29,14 @@ async function backend(route) {
       const msg = (String(e.stderr).match(/ERROR:\s+(.*)/) || [, 'error'])[1];
       return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '22023', message: msg }) });
     }
+  }
+  // Storage stand-in: an upload becomes a row in storage.objects, inserted as the anon role (so the real policy applies)
+  if (url.pathname.startsWith('/storage/v1/object/payment-receipts/')) {
+    const name = decodeURIComponent(url.pathname.replace('/storage/v1/object/payment-receipts/', ''));
+    try {
+      psql(`set role anon; insert into storage.objects (bucket_id, name) values ('payment-receipts', convert_from(decode('${Buffer.from(name).toString('base64')}','base64'),'UTF8'));`);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Key: `payment-receipts/${name}` }) });
+    } catch (e) { return route.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"new row violates row-level security policy"}' }); }
   }
   return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); // public GETs: keep defaults
 }
@@ -250,9 +259,16 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   await p.fill('[data-confirm-pay] [name=amount]', '150000'); await p.click('[data-confirm-pay] button[type=submit]');
   await p.waitForTimeout(500);
   const toastTxt = await p.$$eval('.toast, [data-toast]', t => t.map(x => x.innerText).join(' ')).catch(() => '');
+  await p.waitForSelector('.pay-panel.is-paid .pickup-code');
+  const pick = await p.textContent('.pickup-code strong');
+  const waHref = await p.getAttribute('.pay-panel a.btn--wa', 'href');
+  const proofShown = await p.$('.pay-panel.is-paid details .proof img');
+  ok('admin (demo): confirming issues a pickup code and a WhatsApp receipt for the customer', /^[A-Z2-9]{6}$/.test(pick.trim()) && /^https:\/\/wa\.me\/2348030000008\?text=/.test(waHref) && decodeURIComponent(waHref).includes(pick.trim()) && decodeURIComponent(waHref).includes('/receipt/') && !!proofShown, `${pick} ${waHref && waHref.slice(0, 40)}`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  if (await p.isVisible('.drawer__bg')) await p.click('.drawer__bg', { position: { x: 5, y: 5 } });
   await p.click('[data-tab="bookings"]'); await p.waitForSelector('[data-open="LNK-DEMO-6PY3A"]');
   const rowTxt = await p.textContent('[data-open="LNK-DEMO-6PY3A"]');
-  ok('admin (demo): confirm bank transfer and email customer', /Payments to check \(1\)/.test(alertTxt) && /Sample Customer D/.test(panelTxt) && /Paid/.test(rowTxt) && /Confirmed/.test(rowTxt) && /email sent to customer.d@example.com/.test(toastTxt), `${rowTxt.replace(/\s+/g, ' ')} | ${toastTxt.slice(0, 90)}`);
+  ok('admin (demo): confirm bank transfer and email customer', /Payments to check \(1\)/.test(alertTxt) && /Sample Customer D/.test(panelTxt) && /Paid/.test(rowTxt) && /Confirmed/.test(rowTxt) && /receipt emailed to customer.d@example.com/.test(toastTxt), `${rowTxt.replace(/\s+/g, ' ')} | ${toastTxt.slice(0, 90)}`);
   // hire tracker: send a car out, mark it returned
   await p.click('[data-tab="hires"]'); await p.waitForSelector('.week');
   const ht0 = await p.$$eval('.stat b', x => x.slice(0, 4).map(e => +e.textContent));
@@ -262,6 +278,13 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   await p.click('[data-act="back"]'); await p.waitForTimeout(600);
   const ht2 = await p.$$eval('.stat b', x => x.slice(0, 4).map(e => +e.textContent));
   ok('admin (demo): hire tracker sends cars out and marks them returned', ht1[0] === ht0[0] - 1 && ht1[1] === ht0[1] + 1 && ht2[1] === ht1[1] - 1 && await p.isVisible('.day.is-today'), JSON.stringify([ht0, ht1, ht2]));
+  // pickup verification: a paid booking's code is valid and the car can be handed over; a wrong code is refused
+  await p.fill('[data-verify] [name=code]', 'zzzz99'); await p.click('[data-verify] button[type=submit]'); await p.waitForSelector('.verify__res');
+  const vBad = await p.textContent('.verify__res');
+  await p.fill('[data-verify] [name=code]', 'k7t9vm'); await p.click('[data-verify] button[type=submit]'); await p.waitForSelector('.verify__res.good');
+  await p.click('[data-handover]'); await p.waitForTimeout(700);
+  const onHireNow = await p.evaluate(() => JSON.parse(localStorage.getItem('lnk-admin-demo-v6')).bookings.find(b => b.pickup_code === 'K7T9VM').status);
+  ok('admin (demo): verify pickup code and hand over the car', /Do not hand over/.test(vBad) && onHireNow === 'on_hire', `${vBad.slice(0, 40)} | ${onHireNow}`);
   await p.click('[data-tab="payments"]'); await p.waitForSelector('[data-csv]');
   const money = await p.textContent('.stat--money b');
   ok('admin (demo): payments tab totals money received this month', /^₦[\d,]+$/.test(money.trim()) && +money.replace(/[^\d]/g, '') >= 790000, money);
@@ -381,17 +404,33 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   await p.click('form[data-lnk-form] button[type=submit]');
   await p.waitForSelector('.success-panel', { timeout: 8000 });
   const ref = (await p.textContent('.ref-box')).trim();
-  const waFollow = decodeURIComponent(await p.getAttribute('.success-panel a.btn--whatsapp', 'href'));
   const row = psql(`select service_type||'|'||vehicle_category||'|'||phone||'|'||return_date||'|'||driver_required||'|'||status from bookings where reference='${ref}'`);
   ok('vehicle booking saved with unique reference + confirmation', /^LNK-\d{6}-[A-Z0-9]{5}$/.test(ref) && row.startsWith('vehicle-hiring|sedan|08095551234|') && row.endsWith('|Yes|new'), `${ref} → ${row}`);
-  ok('WhatsApp follow-up includes reference, no personal data', waFollow.includes(ref) && waFollow.includes('Sedan Cars') && !waFollow.includes('0809') && !waFollow.includes('Alakia'));
   const panelTxt = (await p.textContent('.success-panel')).replace(/\s+/g, ' ');
   ok('vehicle booking shows OPay account, reference and route price', /OPay/.test(panelTxt) && /6162208787/.test(panelTxt) && /Tokunbo Florence Oladele/.test(panelTxt) && panelTxt.includes(ref) && /Lagos Island: ₦140,000 – ₦180,000/.test(panelTxt) && /car is booked once we confirm your payment/i.test(panelTxt), panelTxt.slice(panelTxt.indexOf('Next'), panelTxt.indexOf('Next') + 140));
   ok('payment status starts as awaiting payment (bank transfer)', psql(`select payment_status||'|'||payment_method from bookings where reference='${ref}'`) === 'awaiting_payment|bank_transfer');
-  await p.fill('[data-paid-form] [name=payer]', 'Adaeze Okafor'); await p.click('[data-paid-form] button[type=submit]');
+  ok('no WhatsApp redirect before a receipt is uploaded', (await p.$$('.success-panel a.btn--whatsapp')).length === 0);
+  await p.fill('[data-paid-form] [name=amount]', '140,000'); await p.fill('[data-paid-form] [name=payer]', 'Adaeze Okafor');
+  await p.click('[data-paid-form] button[type=submit]'); await p.waitForTimeout(300);
+  const noFile = await p.textContent('.paid-status');
+  ok('cannot report a payment without uploading a receipt', /choose your payment receipt/i.test(noFile) && psql(`select payment_status from bookings where reference='${ref}'`) === 'awaiting_payment', noFile);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await p.setInputFiles('[data-paid-form] [name=receipt]', { name: 'opay-receipt.png', mimeType: 'image/png', buffer: png });
+  await p.click('[data-paid-form] button[type=submit]');
   await p.waitForSelector('.paid-done', { timeout: 8000 });
   const paidTxt = await p.textContent('.paid-done');
-  ok('"I\'ve made the transfer" flags payment for staff (never marks paid)', /adaeze.qa@example.com/.test(paidTxt) && psql(`select payment_status||'|'||payer_name||'|'||status from bookings where reference='${ref}'`) === 'payment_submitted|Adaeze Okafor|new', paidTxt.slice(0, 80));
+  const paidRow = psql(`select payment_status||'|'||payer_name||'|'||status||'|'||amount_paid_kobo||'|'||(receipt_path like reference||'/%.png') from bookings where reference='${ref}'`);
+  ok('receipt upload flags payment for staff with amount (never marks paid)', /adaeze.qa@example.com/.test(paidTxt) && paidRow === 'payment_submitted|Adaeze Okafor|new|14000000|true', paidRow);
+  const waPaid = decodeURIComponent(await p.getAttribute('.paid-done a.btn--whatsapp', 'href'));
+  ok('WhatsApp button appears only after upload; reference, no personal data', waPaid.includes(ref) && /uploaded my receipt/.test(waPaid) && !waPaid.includes('0809') && !waPaid.includes('Alakia'));
+  // staff confirm (as an admin in the database) -> the customer's booking receipt page works with the pickup code only
+  psql(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000ab','qa-admin@x.com') on conflict do nothing; insert into admin_profiles (id, role) values ('00000000-0000-0000-0000-0000000000ab','staff') on conflict do nothing;`);
+  const code = psql(`set role authenticated; select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000ab', false); select (admin_confirm_payment(id, 140000)).pickup_code from bookings where reference='${ref}';`).split('\n').pop();
+  await p.goto(`${BASE}/receipt/?ref=${ref}&code=${code}`); await p.waitForSelector('.receipt', { timeout: 8000 });
+  const rTxt = (await p.textContent('.receipt')).replace(/\s+/g, ' ');
+  ok('booking receipt page shows pickup code, PAID and amount', /^[A-Z2-9]{6}$/.test(code) && rTxt.includes(code) && rTxt.includes(ref) && /PAID/.test(rTxt) && /₦140,000/.test(rTxt) && /Adaeze/.test(rTxt), rTxt.slice(0, 120));
+  await p.goto(`${BASE}/receipt/?ref=${ref}&code=WRONG9`); await p.waitForSelector('[data-receipt-find]:not([hidden])', { timeout: 8000 });
+  ok('booking receipt page refuses a wrong pickup code', !(await p.$('.receipt')) && /could not find/i.test(await p.textContent('.receipt-error')));
   await p.goto(BASE + '/book/?service=vehicle-hiring&vehicle=suv');
   await p.fill('[name=full_name]', 'NoEmail QA'); await p.fill('[name=phone]', '0809 555 1239'); await p.fill('[name=pickup_location]', 'Ibadan');
   await p.fill('[name=preferred_date]', iso(3)); await p.fill('[name=return_date]', iso(4));

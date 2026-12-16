@@ -82,18 +82,22 @@ The build has no dependencies.
 ## 4. Emails and vehicle-hire payments (bank transfer)
 
 **How customers pay for vehicle hire:**
-1. The customer books a car on the website (an email address is required for vehicle hire).
-2. The confirmation screen shows the bank details (OPay · 6162208787 · Tokunbo Florence Oladele), their booking reference to use as the transfer description, and the price for their route. They also get a "Booking received: how to pay" email.
-3. After paying, they tap **"I've made the transfer"** (or send the receipt on WhatsApp). The booking shows as **Payment to check** in Admin.
-4. Staff check the bank app for the transfer, open the booking and click **Confirm payment & email customer**. The booking becomes *Confirmed / Paid*, and the customer gets the **"Your car is booked"** email.
+1. The customer books a car (email required). The confirmation screen shows the bank details (OPay · 6162208787 · Tokunbo Florence Oladele), the booking reference to use as the transfer description and the price for their route.
+2. After paying, they must **upload their transfer receipt** (screenshot, photo or PDF, max 5 MB), with the amount and the name on the account they paid from. Without a receipt the payment cannot be reported, and the WhatsApp button only appears after the upload.
+3. The booking shows as **Payment to check** in Admin (and staff get an email, once emails are set up).
+4. Staff open the booking, look at the uploaded receipt **and check the bank app for the money** (a screenshot alone is not proof), enter the amount received and click **Confirm payment & issue receipt**.
+5. The system issues a **booking receipt with a pickup code** (e.g. K7M4QX). It is emailed to the customer (once emails are set up), and staff can also tap **Send receipt on WhatsApp**. The receipt page is `/receipt/?ref=…&code=…` and can be printed or saved as PDF.
+6. At the office, staff open **Admin → Hire tracker → Verify a booking receipt**, type the pickup code, check the customer's ID and tap **Hand over car** (marks it On Hire).
 
-The website cannot see into the OPay account by itself, so **a staff member always confirms each payment**. Customers cannot mark their own booking as paid. Bank details can be changed in **Admin → Settings** (`bank_name`, `bank_account_number`, `bank_account_name`).
+Customers cannot mark their own booking as paid, see other people's receipts, or open a receipt without the pickup code. Bank details can be changed in **Admin → Settings**.
+
+**Database update (16 Dec 2026):** if your Supabase project was set up before this date, run `supabase/migrations/20261216000100_payment_receipts.sql` once in the SQL Editor. New projects get it inside `setup-all.sql`.
 
 **Set up emails (needed for the customer emails and staff alerts):**
 1. Create a free Resend account (https://resend.com) and verify the sending domain (e.g. lnkimperial.net).
 2. `supabase secrets set NOTIFY_WEBHOOK_SECRET=... RESEND_API_KEY=... NOTIFY_FROM_EMAIL="LNK Imperial Logistics <bookings@lnkimperial.net>" ADMIN_NOTIFY_EMAIL=...`
-3. `supabase functions deploy notify-new-request confirm-booking`
-4. **Database → Webhooks:** add two webhooks (INSERT on `bookings`, INSERT on `contact_enquiries`) → Supabase Edge Function `notify-new-request`, with the HTTP header `x-webhook-secret: <same secret>`.
+3. Deploy the Edge Functions `notify-new-request` and `send-booking-receipt` (Supabase dashboard → Edge Functions → Deploy a new function → paste the file, or `supabase functions deploy notify-new-request send-booking-receipt`). Also set the secret `SITE_URL` (your live address) so the receipt link in the email works.
+4. **Database → Webhooks:** add two webhooks (INSERT **and UPDATE** on `bookings`, INSERT on `contact_enquiries`) → Supabase Edge Function `notify-new-request`, with the HTTP header `x-webhook-secret: <same secret>`.
 
 Without email set up, bookings are still saved and payments can still be confirmed in the dashboard. The admin then says the email was not sent, so staff can tell the customer by phone or WhatsApp.
 

@@ -164,32 +164,90 @@
         <div><dt>Account name</dt><dd>${esc(info.name)}</dd></div>
         <div><dt>Description</dt><dd class="mono">${esc(ref)} <button type="button" class="copy-btn" data-copy="${esc(ref)}">Copy</button></dd></div>
       </dl>
-      <p class="pay-amount">${p ? `Price for ${esc(vehicleName.split(' — ')[0])}, Ibadan to ${esc(p.route)}: <strong>${p.text}</strong> per trip. If you're not sure of the exact amount, WhatsApp us your reference first.` : 'Not sure of the amount? WhatsApp us your reference and we\'ll confirm it before you pay.'}</p>
+      <p class="pay-amount">${p ? `Price for ${esc(vehicleName.split(' — ')[0])}, Ibadan to ${esc(p.route)}: <strong>${p.text}</strong> per trip.` : ''} Not sure of the exact amount? Call us on <a href="tel:${esc((window.LNK_CONFIG && window.LNK_CONFIG.phonePrimary) || '07075127282')}">0707 512 7282</a> before you pay.</p>
       <form class="paid-form" data-paid-form novalidate>
-        <label for="payer-${esc(ref)}">Paid already? Enter the name on the account you paid from</label>
-        <div class="paid-row"><input id="payer-${esc(ref)}" name="payer" maxlength="120" autocomplete="name" value="${esc(data.full_name || '')}"><button class="btn" type="submit">I've made the transfer</button></div>
+        <h3>Paid? Upload your receipt</h3>
+        <p class="paid-help">Upload a screenshot or PDF of your transfer receipt. We check it against our account, then send you your <strong>booking receipt</strong>, which you show at our office to collect the car.</p>
+        <label class="upload-drop" data-drop>
+          <input type="file" name="receipt" accept="image/*,application/pdf" required>
+          <span class="upload-drop__icon" aria-hidden="true">⬆</span>
+          <span class="upload-drop__text" data-drop-text><strong>Tap to choose your receipt</strong><small>Photo, screenshot or PDF · max 5 MB</small></span>
+          <img class="upload-drop__preview" alt="" hidden data-drop-preview>
+        </label>
+        <div class="paid-grid">
+          <div><label for="amt-${esc(ref)}">Amount you transferred (₦)</label><input id="amt-${esc(ref)}" name="amount" inputmode="numeric" placeholder="e.g. ${p ? esc(p.text.split(' – ')[0].replace(/[^\d,]/g, '')) : '65,000'}" autocomplete="off"></div>
+          <div><label for="payer-${esc(ref)}">Name on the account you paid from</label><input id="payer-${esc(ref)}" name="payer" maxlength="120" autocomplete="name" value="${esc(data.full_name || '')}"></div>
+        </div>
+        <button class="btn" type="submit">Upload receipt</button>
         <div class="paid-status" role="status" aria-live="polite"></div>
       </form>
     </div>`;
   }
-  function wirePayment(card, ref, data) {
+  // Make big photos smaller before upload (saves mobile data); PDFs and HEIC go as they are.
+  async function shrinkImage(file) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 900 * 1024) return file;
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+      return blob && blob.size < file.size ? new File([blob], 'receipt.jpg', { type: 'image/jpeg' }) : file;
+    } catch (e) { return file; }
+  }
+  async function uploadReceipt(ref, file) {
+    const CFG = window.LNK_CONFIG || {};
+    const ext = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : /hei[cf]/.test(file.type) ? 'heic' : 'jpg';
+    const path = `${ref}/${Date.now()}.${ext}`;
+    const key = CFG.supabaseAnonKey;
+    const res = await fetch(`${String(CFG.supabaseUrl).replace(/\/+$/, '')}/storage/v1/object/payment-receipts/${path}`, {
+      method: 'POST', body: file,
+      headers: { apikey: key, ...(/^eyJ/.test(key) ? { Authorization: `Bearer ${key}` } : {}), 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' },
+    });
+    if (!res.ok) { const err = new Error(`upload ${res.status}`); err.status = res.status; throw err; }
+    return path;
+  }
+  function wirePayment(card, ref, data, wa) {
     $$('[data-copy]', card).forEach(b => b.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Select to copy'; }
       setTimeout(() => { b.textContent = 'Copy'; }, 1800);
     }));
     const f = $('[data-paid-form]', card); if (!f) return;
+    const input = f.elements.receipt, prev = $('[data-drop-preview]', f), txt = $('[data-drop-text]', f), drop = $('[data-drop]', f);
+    input.addEventListener('change', () => {
+      const file = input.files[0]; if (!file) return;
+      drop.classList.add('has-file');
+      txt.innerHTML = `<strong>${esc(file.name.slice(0, 60))}</strong><small>${(file.size / 1048576).toFixed(1)} MB · tap to change</small>`;
+      if (/^image\/(jpeg|png|webp|gif)$/.test(file.type)) { prev.src = URL.createObjectURL(file); prev.hidden = false; } else prev.hidden = true;
+    });
     f.addEventListener('submit', async e => {
       e.preventDefault();
-      const out = $('.paid-status', f), btn = $('button[type=submit]', f), payer = f.elements.payer.value.trim();
-      if (payer.length < 2) { out.className = 'paid-status err'; out.textContent = 'Please enter the name on the account you paid from.'; return; }
-      btn.disabled = true; btn.textContent = 'Sending…';
+      const out = $('.paid-status', f), btn = $('button[type=submit]', f);
+      const fail = msg => { out.className = 'paid-status err'; out.innerHTML = msg; };
+      const file = input.files[0];
+      const payer = f.elements.payer.value.trim();
+      const amount = Number(f.elements.amount.value.replace(/[^\d.]/g, ''));
+      if (!file) return fail('Please choose your payment receipt (a screenshot, photo or PDF).');
+      if (!/^(image\/|application\/pdf)/.test(file.type) && !/\.(jpe?g|png|webp|heic|heif|pdf)$/i.test(file.name)) return fail('Please upload an image or a PDF of your receipt.');
+      if (!amount || amount < 1000) return fail('Please enter the amount you transferred.');
+      if (payer.length < 2) return fail('Please enter the name on the account you paid from.');
+      btn.disabled = true; btn.textContent = 'Uploading…'; out.className = 'paid-status'; out.textContent = '';
       try {
-        await window.LNK.rest('rpc/report_bank_transfer', { method: 'POST', body: { p_reference: ref, p_phone: data.phone, p_payer_name: payer } });
-        f.innerHTML = `<div class="paid-done"><strong>Thank you! We've been notified of your transfer.</strong><br>We'll check our account and email <strong>${esc(data.email)}</strong> as soon as your payment is confirmed and your car is booked. You can also WhatsApp us your receipt to speed things up.</div>`;
+        const small = await shrinkImage(file);
+        if (small.size > 5 * 1048576) { btn.disabled = false; btn.textContent = 'Upload receipt'; return fail('That file is bigger than 5 MB. Please upload a screenshot instead.'); }
+        const path = await uploadReceipt(ref, small);
+        btn.textContent = 'Sending…';
+        await window.LNK.rest('rpc/report_bank_transfer', { method: 'POST', body: { p_reference: ref, p_phone: data.phone, p_payer_name: payer, p_receipt_path: path, p_amount_naira: amount } });
+        const waPaid = window.LNK.waLink('hiring', `Hello LNK Imperial Logistics Ltd. I have paid ₦${amount.toLocaleString('en-NG')} for booking ${ref} and uploaded my receipt on your website.`);
+        f.outerHTML = `<div class="paid-done" data-paid-done>
+          <strong>Receipt received. Thank you!</strong>
+          <ol class="next-steps"><li>We check your payment against our account.</li><li>Once confirmed, we send your <strong>booking receipt</strong> with a pickup code to <strong>${esc(data.email)}</strong> (and on WhatsApp).</li><li>Show the booking receipt and a valid ID at our office to collect your car.</li></ol>
+          <a class="btn btn--whatsapp" href="${waPaid}" target="_blank" rel="noopener">Let us know on WhatsApp</a>
+        </div>`;
       } catch (err) {
-        btn.disabled = false; btn.textContent = "I've made the transfer";
-        out.className = 'paid-status err';
-        out.innerHTML = `${esc(err && err.status === 400 && err.message && !/JSON|HTTP/.test(err.message) ? err.message : 'We could not send that just now.')} You can also WhatsApp us your receipt with reference ${esc(ref)}.`;
+        btn.disabled = false; btn.textContent = 'Upload receipt';
+        const msg = err && err.status === 400 && err.message && !/JSON|HTTP|upload/.test(err.message) ? esc(err.message) : 'We could not upload your receipt just now. Please check your connection and try again.';
+        fail(`${msg} If it keeps failing, <a href="${wa}" target="_blank" rel="noopener">send the receipt on WhatsApp</a> with reference ${esc(ref)}.`);
       }
     });
   }
@@ -218,11 +276,11 @@
       <p>Thank you, ${esc((data.full_name || '').split(' ')[0])}. ${hire ? 'Your booking has been saved.' : 'Your booking request has been saved.'} Please keep your reference:</p>
       <div class="ref-box">${esc(ref)}</div>
       ${hire && info && info.number ? `${paymentBlock(info, ref, data, vehicleName)}
-      <p class="muted-note"><strong>Your car is booked once we confirm your payment.</strong> We'll email you at ${esc(data.email)} when it's confirmed.</p>`
+      <p class="muted-note"><strong>Your car is booked once we confirm your payment.</strong> You'll then receive your booking receipt at ${esc(data.email)}.</p>`
       : `<p><strong>This is not yet a confirmed booking.</strong> Our team will contact you by ${esc((data.response_method || 'phone').toLowerCase())} to confirm availability, pricing and arrangements. Payment arrangements will be communicated after your request is reviewed.</p>`}
-      <div class="btn-row"><a class="btn btn--whatsapp" href="${wa}" target="_blank" rel="noopener">${hire ? 'WhatsApp us your receipt' : 'Follow up on WhatsApp'}</a><a class="btn btn--outline" href="/">Back to home</a></div>
+      <div class="btn-row">${hire && info && info.number ? '' : `<a class="btn btn--whatsapp" href="${wa}" target="_blank" rel="noopener">Follow up on WhatsApp</a>`}<a class="btn btn--outline" href="/">Back to home</a></div>
     </div>`;
-    if (hire) wirePayment(card, ref, data);
+    if (hire) wirePayment(card, ref, data, wa);
     const panel = $('.success-panel', card);
     panel.focus();
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });

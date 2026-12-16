@@ -16,5 +16,5 @@ verify_jwt = false
 [functions.chat-assistant]
 verify_jwt = true    # called with the public anon key from the website
 
-[functions.confirm-booking]
+[functions.send-booking-receipt]
 verify_jwt = true    # staff call it while signed in; the function also checks is_admin()
