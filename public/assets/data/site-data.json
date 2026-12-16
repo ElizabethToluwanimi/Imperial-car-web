@@ -226,7 +226,7 @@
     {
       "id": "/assets/img/services/supply-dock",
       "cat": "logistics",
-      "alt": "Forklift loading pallets into trucks at a distribution centre",
+      "alt": "Forklift loading pallets at a distribution centre",
       "w": 1808,
       "h": 1168,
       "image": "/assets/img/services/supply-dock.jpg"
@@ -274,7 +274,7 @@
     {
       "id": "/assets/img/services/supply-dock-2",
       "cat": "logistics",
-      "alt": "Trucks and palletised goods at a warehouse loading dock",
+      "alt": "Palletised goods at a warehouse loading dock",
       "w": 1614,
       "h": 1076,
       "image": "/assets/img/services/supply-dock-2.jpg"

@@ -112,6 +112,30 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+  // ---------- "Your vehicle" card at the top of the booking form ----------
+  const VEHS = () => window.LNK_VEHICLES || (() => { try { return JSON.parse(document.getElementById('lnk-vehicles').textContent); } catch (e) { return {}; } })();
+  function renderVehSummary(form) {
+    const box = $('[data-veh-summary]', form), sel = form.elements.vehicle_category, mdl = form.elements.preferred_model;
+    if (!box || !sel) return;
+    const svc = form.dataset.fixedService || (form.elements.service_type && form.elements.service_type.value);
+    const v = VEHS()[sel.value];
+    if (svc !== 'vehicle-hiring' || !v) { box.hidden = true; if (mdl && !v) mdl.value = ''; return; }
+    let i = v.models.findIndex(m => m[1] === mdl.value);
+    if (i < 0) { i = 0; mdl.value = v.models.length > 1 ? '' : v.models[0][1]; }
+    const chosen = mdl.value ? v.models[i] : v.models[0];
+    box.hidden = false;
+    box.innerHTML = `<img class="veh-summary__img" src="${chosen[0]}-640.jpg" alt="${esc(chosen[1])}">
+      <div class="veh-summary__body">
+        <span class="veh-summary__label">You're booking</span>
+        <strong>${esc(mdl.value || v.name)}</strong>
+        <span class="veh-summary__meta">${esc(v.type)}${v.price ? ` · ${esc(v.price)} per trip` : ' · Price on request'}</span>
+        ${v.models.length > 1 ? `<div class="veh-summary__models" role="group" aria-label="Choose a model">${v.models.map(([src, label]) => `<button type="button" data-model="${esc(label)}" class="${label === mdl.value ? 'on' : ''}" aria-pressed="${label === mdl.value}" title="${esc(label)}"><img src="${src}-640.jpg" alt=""><span>${esc(label)}</span></button>`).join('')}<button type="button" data-model="" class="${!mdl.value ? 'on' : ''}" aria-pressed="${!mdl.value}"><span class="any">Any ${esc(v.type)}</span></button></div>` : ''}
+        ${window.LNKopenPicker && v.models.length > 1 ? `<button type="button" class="veh-summary__more" data-see="${esc(sel.value)}">See bigger photos</button>` : ''}
+      </div>`;
+    $$('[data-model]', box).forEach(b => b.addEventListener('click', () => { mdl.value = b.dataset.model; renderVehSummary(form); }));
+    const more = $('[data-see]', box); if (more) more.addEventListener('click', () => window.LNKopenPicker(more.dataset.see, Math.max(0, v.models.findIndex(m => m[1] === mdl.value)), more));
+  }
+
   // ---------- Vehicle hire: pay by bank transfer ----------
   const naira = n => `₦${Number(n).toLocaleString('en-NG')}`;
   function payInfo(card) {
@@ -244,11 +268,15 @@
       }
       const vehicle = params.get('vehicle');
       const vsel = form.elements.vehicle_category;
+      if (form.elements.preferred_model && params.get('model')) form.elements.preferred_model.value = params.get('model').slice(0, 80);
+      if (vsel) vsel.addEventListener('change', () => { if (form.elements.preferred_model) form.elements.preferred_model.value = ''; renderVehSummary(form); });
+      if (svcSel && svcSel.tagName === 'SELECT') svcSel.addEventListener('change', () => renderVehSummary(form));
       if (vehicle && vsel) {
         if (svcSel && svcSel.tagName === 'SELECT' && !svcSel.value) svcSel.value = 'vehicle-hiring';
         vsel.value = vehicle;
-        populateVehicleOptions(form).then(() => { vsel.value = vehicle; });
-      } else populateVehicleOptions(form);
+        populateVehicleOptions(form).then(() => { vsel.value = vehicle; renderVehSummary(form); });
+      } else populateVehicleOptions(form).then(() => renderVehSummary(form));
+      renderVehSummary(form);
       // Values carried over from the homepage quick booking bar
       const carry = { name: 'full_name', phone: 'phone', date: 'preferred_date', from: 'pickup_location', dest: 'destination' };
       Object.entries(carry).forEach(([q, field]) => { const v = params.get(q); if (v && form.elements[field] && !form.elements[field].value) form.elements[field].value = v.slice(0, 120); });
@@ -274,6 +302,11 @@
       const label = btn.innerHTML;
       btn.disabled = true; btn.textContent = 'Sending…';
       const data = collect(form);
+      if (kind !== 'contact') {
+        const extra = [data.preferred_model && `Preferred model: ${data.preferred_model}`, data.preferred_colour && `Preferred colour: ${data.preferred_colour}`].filter(Boolean).join(' · ');
+        if (extra && (data.service_type || form.dataset.fixedService) === 'vehicle-hiring') data.notes = [extra, data.notes].filter(Boolean).join('\n').slice(0, 2000);
+        delete data.preferred_model; delete data.preferred_colour;
+      }
       try {
         const fn = kind === 'contact' ? 'submit_contact_enquiry' : 'submit_booking';
         const res = await window.LNK.rest(`rpc/${fn}`, { method: 'POST', body: { payload: data } });

@@ -145,6 +145,7 @@ ${canonical ? `<meta property="og:url" content="${canonical}">` : ''}
 <script src="/assets/js/forms.js" defer></script>
 <script src="/assets/js/chat.js" defer></script>
 <script type="application/ld+json">${JSON.stringify(ld.length === 1 ? ld[0] : ld)}</script>
+<script type="application/json" id="lnk-vehicles">${vehicleData()}</script>
 </head>
 <body>
 ${header(path, transparent)}
@@ -228,6 +229,7 @@ function bookingForm({ service = '', title = 'Request a service', intro = '', an
     fixed ? `<input type="hidden" name="service_type" value="${service}">`
       : field({ name: 'service_type', label: 'Service type', type: 'select', req: 'all', options: SERVICE_OPTIONS }),
     field({ name: 'vehicle_category', label: 'Vehicle category', type: 'select', forS: 'vehicle-hiring', req: 'vehicle-hiring', options: [...fleet.map(f => [f.slug, `${f.name} — ${f.type}`]), ['not-sure', 'Not sure yet — please advise']] }),
+    field({ name: 'preferred_colour', label: 'Preferred colour', type: 'select', forS: 'vehicle-hiring', optional: true, options: [['', 'Any colour'], ['Black', 'Black'], ['White', 'White'], ['Silver / Grey', 'Silver / Grey'], ['Blue', 'Blue'], ['Red', 'Red'], ['Other', 'Other (add in notes)']] }),
     field({ name: 'company_name', label: 'Company / organisation', forS: 'supply-chain', optional: true, attrs: 'maxlength="160" autocomplete="organization"' }),
     field({ name: 'enquiry_category', label: 'Requirement', type: 'select', forS: 'supply-chain', req: 'supply-chain', options: ['Business logistics requirements', 'Transportation coordination', 'Goods movement', 'Supply chain support', 'Corporate service enquiry'] }),
     field({ name: 'detailing_package', label: 'Detailing service', type: 'select', forS: 'car-detailing', req: 'car-detailing', options: ['Interior cleaning', 'Exterior cleaning', 'Full vehicle detailing', 'Presentation / maintenance cleaning', 'Not sure — please advise'] }),
@@ -247,6 +249,8 @@ function bookingForm({ service = '', title = 'Request a service', intro = '', an
   <h2 style="font-size:1.7rem">${title}</h2>
   ${intro ? `<p>${intro}</p>` : ''}
   <form data-lnk-form="booking" ${fixed ? `data-fixed-service="${service}"` : ''} novalidate>
+    <div class="veh-summary" data-veh-summary hidden aria-live="polite"></div>
+    <input type="hidden" name="preferred_model" value="">
     <div class="form-grid">
       ${fields.replaceAll('__ID__', fid)}
     </div>
@@ -518,10 +522,14 @@ function fleetImgs(f, clone) {
   return all.map(([src, label], i) => img(src, `${label}, example of the ${f.type} class`, i === 0, 'slide')).join('')
     + `<span class="model-chip" aria-hidden="true" data-slide-label>${esc(all[0][1])}</span><span class="slide-dots" aria-hidden="true">${all.map((_, i) => `<i${i === 0 ? ' class="on"' : ''}></i>`).join('')}</span>`;
 }
+// Models per vehicle class, for the model picker and the booking form's "your vehicle" card
+const vehicleData = () => JSON.stringify(Object.fromEntries(fleet.map(f => [f.slug, {
+  name: f.name, type: f.type, price: f.price || '', models: f.slides ? [[f.local, f.label || f.name], ...f.slides] : [[f.local, f.name]],
+}]))).replace(/</g, '\\u003c');
 function fleetCard(f, i = 0, clone = false) {
   const tab = clone ? ' tabindex="-1"' : '';
   return `<article class="fleet-card${clone ? '' : ' reveal'}" ${clone ? 'aria-hidden="true"' : `data-delay="${i % 3}"`} data-fleet-item data-filter="${f.filter}" data-name="${esc(f.name.toLowerCase())} ${esc(f.type.toLowerCase())} ${esc(f.blurb.toLowerCase())}">
-  <div class="fleet-card__img"${f.slides ? ' data-slides' : ''}>${fleetImgs(f, clone)}<span class="tag">${f.type}</span></div>
+  <div class="fleet-card__img"${f.slides ? ' data-slides' : ''} data-pick="${f.slug}" role="button" tabindex="${clone ? -1 : 0}" aria-label="See ${esc(f.name)} models and photos">${fleetImgs(f, clone)}<span class="tag">${f.type}</span>${f.slides ? `<span class="see-models" aria-hidden="true">See all ${f.slides.length + 1} models</span>` : ''}</div>
   <div class="fleet-card__body">
     <h3>${f.name}</h3>
     <p>${f.blurb}</p>

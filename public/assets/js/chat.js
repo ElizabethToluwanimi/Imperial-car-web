@@ -175,7 +175,7 @@
     try {
       const res = await fetch(`${CFG.supabaseUrl.replace(/\/$/, '')}/functions/v1/chat-assistant`, {
         method: 'POST', signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, Authorization: `Bearer ${CFG.supabaseAnonKey}` },
+        headers: { 'Content-Type': 'application/json', apikey: CFG.supabaseAnonKey, ...(/^eyJ/.test(CFG.supabaseAnonKey) ? { Authorization: `Bearer ${CFG.supabaseAnonKey}` } : {}) },
         body: JSON.stringify({ messages: history.slice(-10) }),
       });
       if (!res.ok) throw new Error('AI unavailable');

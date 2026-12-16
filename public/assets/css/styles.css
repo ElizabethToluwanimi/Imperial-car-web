@@ -1073,9 +1073,65 @@ body.has-chat .wa-float { bottom: 92px; }
 }
 .scene__media video.scene__clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--pos, center); }
 .scene__title { text-shadow: none; filter: drop-shadow(0 4px 18px rgba(0,0,0,.5)); }
-/* Mobile menu fix: full-screen menu on phones */
+
+/* Mobile menu: the header's blur (backdrop-filter) made it the containing block for the
+   fixed menu panel, squeezing the panel to the header's height. Drop the blur while open. */
 @media (max-width: 1120px) {
   .nav-open .site-header, .nav-open .site-header.is-transparent { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: var(--ink-900) !important; }
   .nav-open .main-nav { height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h)); bottom: auto; }
   .nav-open { overflow: hidden; }
+}
+
+/* ===== Model picker (tap a car card) ===== */
+.fleet-card__img[data-pick] { cursor: pointer; }
+.see-models { position: absolute; right: 12px; top: 12px; z-index: 3; background: rgba(255,255,255,.95); color: var(--navy-900); font-size: .72rem; font-weight: 800; padding: 6px 11px; border-radius: 99px; box-shadow: 0 6px 16px -6px rgba(0,0,0,.4); }
+.fleet-card__img[data-pick]:hover .see-models { background: var(--gold-soft); }
+.picker-open { overflow: hidden; }
+.picker { position: fixed; inset: 0; z-index: 400; background: rgba(4,11,23,.82); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 16px; animation: fade-in .25s ease; }
+.picker[hidden] { display: none; }
+@keyframes fade-in { from { opacity: 0; } }
+.picker__box { position: relative; width: min(920px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; background: #fff; color: var(--ink, #172033); border-radius: 24px; padding: clamp(18px, 3vw, 28px); box-shadow: 0 40px 90px -30px rgba(0,0,0,.7); }
+.picker__close { position: absolute; right: 14px; top: 12px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #E3E6EC; background: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; color: var(--navy-900); z-index: 2; }
+.picker__head h2 { font-family: var(--font-display); color: var(--navy-900); margin: 4px 0 2px; font-size: clamp(1.5rem, 3vw, 2rem); }
+.picker__hint { margin: 0 0 14px; color: #5A6477; font-size: .88rem; }
+.picker__stage { position: relative; }
+.picker__track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; background: #F1F3F7; }
+.picker__track::-webkit-scrollbar { display: none; }
+.picker__track figure { flex: 0 0 100%; margin: 0; scroll-snap-align: center; aspect-ratio: 16 / 10.5; }
+.picker__track img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.picker__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255,255,255,.95); color: var(--navy-900); font-size: 1.8rem; line-height: 1; cursor: pointer; box-shadow: 0 8px 20px -8px rgba(0,0,0,.45); }
+.picker__nav.prev { left: 10px; } .picker__nav.next { right: 10px; }
+.picker__nav:disabled { opacity: .35; cursor: default; }
+.picker__info { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 14px 2px 10px; flex-wrap: wrap; }
+.picker__info strong { font-size: 1.2rem; color: var(--navy-900); margin-right: 10px; }
+.picker__info span { color: #5A6477; font-size: .9rem; }
+.picker__price { font-weight: 700; color: var(--navy-900) !important; }
+.picker__thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; }
+.picker__thumbs button { flex: 0 0 auto; width: 104px; border: 2px solid transparent; background: #F7F8FA; border-radius: 12px; padding: 4px; cursor: pointer; text-align: center; }
+.picker__thumbs img { width: 100%; aspect-ratio: 16 / 10.5; object-fit: cover; border-radius: 8px; display: block; }
+.picker__thumbs span { display: block; font-size: .72rem; color: #172033; margin-top: 4px; line-height: 1.2; }
+.picker__thumbs button.on { border-color: var(--gold); background: #FFF8E6; }
+.picker__actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
+.picker__note { margin: 0; flex: 1 1 260px; font-size: .8rem; color: #5A6477; }
+
+/* ===== "You're booking" card on the booking form ===== */
+.veh-summary { display: flex; gap: 16px; align-items: flex-start; background: #F7F8FA; border: 1.5px solid #E8C878; border-radius: 18px; padding: 14px; margin-bottom: 22px; animation: fade-in .3s ease; }
+.veh-summary[hidden] { display: none; }
+.veh-summary__img { width: 150px; aspect-ratio: 16 / 10.5; object-fit: cover; border-radius: 12px; flex: 0 0 auto; background: #fff; }
+.veh-summary__body { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.veh-summary__label { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; color: #9A7A1E; }
+.veh-summary__body strong { font-family: var(--font-display); font-size: 1.35rem; color: var(--navy-900); line-height: 1.2; }
+.veh-summary__meta { font-size: .88rem; color: #5A6477; }
+.veh-summary__models { display: flex; gap: 6px; overflow-x: auto; margin-top: 8px; padding-bottom: 4px; }
+.veh-summary__models button { flex: 0 0 auto; width: 74px; border: 2px solid transparent; background: #fff; border-radius: 10px; padding: 3px; cursor: pointer; }
+.veh-summary__models img { width: 100%; aspect-ratio: 16 / 10.5; object-fit: cover; border-radius: 7px; display: block; }
+.veh-summary__models span { display: block; font-size: .64rem; line-height: 1.15; margin-top: 3px; color: #172033; }
+.veh-summary__models span.any { display: grid; place-items: center; height: 100%; min-height: 54px; font-weight: 700; font-size: .7rem; }
+.veh-summary__models button.on { border-color: var(--gold); background: #FFF8E6; }
+.veh-summary__more { justify-self: start; background: none; border: 0; padding: 4px 0; color: var(--navy-900); font-weight: 700; font-size: .85rem; text-decoration: underline; cursor: pointer; }
+@media (max-width: 560px) {
+  .veh-summary { flex-direction: column; }
+  .veh-summary__img { width: 100%; }
+  .picker { padding: 0; align-items: end; }
+  .picker__box { border-radius: 22px 22px 0 0; max-height: 94dvh; }
 }

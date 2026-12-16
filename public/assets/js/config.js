@@ -8,8 +8,10 @@
    ========================================================= */
 window.LNK_CONFIG = {
   // Supabase project → Settings → API
-   supabaseUrl: 'https://oxorbhgiwcrllquseltm.supabase.co',
+  supabaseUrl: 'https://oxorbhgiwcrllquseltm.supabase.co',
+  // The "anon public" key (eyJ...) or the newer "publishable" key (sb_publishable_...). Both are public.
   supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im94b3JiaGdpd2NybGxxdXNlbHRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0MTAxMzQsImV4cCI6MjExMjk4NjEzNH0.55kqBzLibG53Y43tfWwzIPBEXfc2pjBrl1ssGNjHk1A',
+
   // Primary WhatsApp number in international format WITHOUT "+".
   // Can also be changed from Admin → Settings (that value wins when Supabase is connected).
   whatsappNumber: '2347075127282',

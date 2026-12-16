@@ -32,7 +32,7 @@ async function backend(route) {
   return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }); // public GETs: keep defaults
 }
 const configured = readFileSync('/home/claude/lnk/public/assets/js/config.js', 'utf8')
-  .replace("supabaseUrl: ''", `supabaseUrl: '${FAKE_SB}'`).replace("supabaseAnonKey: ''", "supabaseAnonKey: 'anon-test-key'");
+  .replace(/supabaseUrl: '[^']*'/, `supabaseUrl: '${FAKE_SB}'`).replace(/supabaseAnonKey: '[^']*'/, "supabaseAnonKey: 'anon-test-key'");
 
 psql("delete from bookings where full_name ilike '%QA%' or full_name ilike 'Adaeze%' or full_name ilike 'NoEmail%'; delete from contact_enquiries where full_name ilike '%QA%';");
 const browser = await chromium.launch();

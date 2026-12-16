@@ -29,7 +29,7 @@
       try {
         const res = await fetch(`${CFG.supabaseUrl.replace(/\/$/, '')}/rest/v1/${path}`, {
           method, signal: ctrl.signal,
-          headers: { apikey: CFG.supabaseAnonKey, Authorization: `Bearer ${CFG.supabaseAnonKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+          headers: { apikey: CFG.supabaseAnonKey, ...(/^eyJ/.test(CFG.supabaseAnonKey) ? { Authorization: `Bearer ${CFG.supabaseAnonKey}` } : {}), 'Content-Type': 'application/json', Accept: 'application/json' },
           body: body ? JSON.stringify(body) : undefined,
         });
         const text = await res.text();
@@ -175,6 +175,77 @@
     show(0);
   }
 
+  // ---------------- Model picker: swipe through the models in a class, then book one ----------------
+  const VEH = (() => { try { return JSON.parse(document.getElementById('lnk-vehicles').textContent); } catch (e) { return {}; } })();
+  window.LNK_VEHICLES = VEH;
+  const SCRIPT_SRC = (document.currentScript && document.currentScript.src) || ($('script[src*="assets/js/main.js"]') || {}).src || '';
+  const SITE_ROOT = SCRIPT_SRC ? new URL('../../', SCRIPT_SRC).href : '/';
+  const pageUrl = p => SITE_ROOT + p + (/\.html$/.test(location.pathname) ? 'index.html' : '');
+  window.LNKpageUrl = pageUrl;
+  let picker = null;
+  function buildPicker() {
+    picker = document.createElement('div');
+    picker.className = 'picker'; picker.hidden = true;
+    picker.setAttribute('role', 'dialog'); picker.setAttribute('aria-modal', 'true'); picker.setAttribute('aria-labelledby', 'picker-title');
+    picker.innerHTML = `<div class="picker__box">
+      <button type="button" class="picker__close" aria-label="Close">×</button>
+      <div class="picker__head"><span class="eyebrow" data-p-type></span><h2 id="picker-title" data-p-name></h2><p class="picker__hint">Swipe or use the arrows to see each model</p></div>
+      <div class="picker__stage"><div class="picker__track" data-p-track></div>
+        <button type="button" class="picker__nav prev" aria-label="Previous model">‹</button><button type="button" class="picker__nav next" aria-label="Next model">›</button></div>
+      <div class="picker__info"><div><strong data-p-model></strong><span data-p-count></span></div><span class="picker__price" data-p-price></span></div>
+      <div class="picker__thumbs" data-p-thumbs role="tablist" aria-label="Models"></div>
+      <div class="picker__actions"><a class="btn" data-p-book href="#">Book this car</a><p class="picker__note">Photos show example models. Colour and year depend on availability; you can choose a preferred colour on the form.</p></div>
+    </div>`;
+    document.body.appendChild(picker);
+    const track = $('[data-p-track]', picker);
+    picker.addEventListener('click', e => { if (e.target === picker || e.target.closest('.picker__close')) closePicker(); });
+    $('.prev', picker).addEventListener('click', () => go(picker._i - 1));
+    $('.next', picker).addEventListener('click', () => go(picker._i + 1));
+    let t; track.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => { const i = Math.round(track.scrollLeft / track.clientWidth); if (i !== picker._i) setActive(i); }, 60); }, { passive: true });
+    document.addEventListener('keydown', e => {
+      if (picker.hidden) return;
+      if (e.key === 'Escape') closePicker();
+      if (e.key === 'ArrowRight') go(picker._i + 1);
+      if (e.key === 'ArrowLeft') go(picker._i - 1);
+    });
+  }
+  function setActive(i) {
+    const v = picker._v, n = v.models.length;
+    i = Math.max(0, Math.min(n - 1, i)); picker._i = i;
+    const [, label] = v.models[i];
+    $('[data-p-model]', picker).textContent = label;
+    $('[data-p-count]', picker).textContent = n > 1 ? `${i + 1} of ${n}` : '';
+    const book = $('[data-p-book]', picker);
+    book.textContent = `Book this ${label}`;
+    book.href = `${pageUrl('book/')}?service=vehicle-hiring&vehicle=${encodeURIComponent(picker._slug)}&model=${encodeURIComponent(label)}`;
+    $$('[data-p-thumbs] button', picker).forEach((b, j) => { b.setAttribute('aria-selected', String(j === i)); b.classList.toggle('on', j === i); });
+    $('.prev', picker).disabled = i === 0; $('.next', picker).disabled = i === n - 1;
+  }
+  function go(i) { const track = $('[data-p-track]', picker); i = Math.max(0, Math.min(picker._v.models.length - 1, i)); track.scrollTo({ left: i * track.clientWidth, behavior: reduceMotion ? 'auto' : 'smooth' }); setActive(i); }
+  function openPicker(slug, start = 0, opener) {
+    const v = VEH[slug]; if (!v) return;
+    if (!picker) buildPicker();
+    picker._v = v; picker._slug = slug; picker._opener = opener;
+    $('[data-p-type]', picker).textContent = v.type;
+    $('[data-p-name]', picker).textContent = v.name;
+    $('[data-p-price]', picker).textContent = v.price ? `${v.price} per trip` : 'Price on request';
+    $('[data-p-track]', picker).innerHTML = v.models.map(([src, label]) => `<figure><img src="${src}.jpg" srcset="${src}-640.jpg 640w, ${src}.jpg 1600w" sizes="(max-width: 760px) 92vw, 860px" alt="${escapeHtml(label)}" decoding="async"></figure>`).join('');
+    $('[data-p-thumbs]', picker).innerHTML = v.models.length > 1 ? v.models.map(([src, label], i) => `<button type="button" role="tab" aria-label="${escapeHtml(label)}"><img src="${src}-640.jpg" alt="" loading="lazy"><span>${escapeHtml(label)}</span></button>`).join('') : '';
+    $$('[data-p-thumbs] button', picker).forEach((b, i) => b.addEventListener('click', () => go(i)));
+    $('.picker__hint', picker).hidden = v.models.length < 2;
+    $$('.picker__nav', picker).forEach(b => { b.hidden = v.models.length < 2; });
+    picker.hidden = false; document.body.classList.add('picker-open');
+    requestAnimationFrame(() => { $('[data-p-track]', picker).scrollLeft = start * $('[data-p-track]', picker).clientWidth; setActive(start); $('.picker__close', picker).focus(); });
+  }
+  function closePicker() { picker.hidden = true; document.body.classList.remove('picker-open'); if (picker._opener && picker._opener.focus) picker._opener.focus(); }
+  window.LNKopenPicker = openPicker;
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-pick]'); if (!el || e.target.closest('a')) return;
+    const on = $$('img.slide', el).findIndex(im => im.classList.contains('is-on'));
+    openPicker(el.dataset.pick, Math.max(0, on), el);
+  });
+  document.addEventListener('keydown', e => { const el = e.target.closest && e.target.closest('[data-pick]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPicker(el.dataset.pick, 0, el); } });
+
   // ---------------- Lightbox ----------------
   const lb = $('[data-lightbox]');
   let lbItems = [], lbIndex = 0, lastFocus = null;
@@ -318,7 +389,7 @@
     box.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; dragX = e.clientX; startLeft = box.scrollLeft; moved = false; box.classList.add('dragging'); });
     window.addEventListener('pointermove', e => { if (dragX === null) return; const dx = e.clientX - dragX; if (Math.abs(dx) > 4) moved = true; box.scrollLeft = startLeft - dx; });
     window.addEventListener('pointerup', () => { if (dragX === null) return; dragX = null; box.classList.remove('dragging'); pos = box.scrollLeft; });
-    box.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; } }, true);
+    box.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
     // Wrap around seamlessly (the card list is duplicated)
     box.addEventListener('scroll', () => {
       const h = half();
