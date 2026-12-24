@@ -63,6 +63,7 @@
     const eh = $('[data-email-hint]', form); if (eh) eh.textContent = hire ? 'Your booking confirmation is sent here' : 'Optional, if you would like replies by email';
     const pl = $('[data-label-pickup]', form); if (pl) pl.textContent = PICKUP_LABEL[svc] || 'Pickup / collection location';
     const dl = $('[data-label-date]', form); if (dl) dl.textContent = DATE_LABEL[svc] || 'Preferred service date';
+    if (form.elements.trip) syncTrip(form);
   }
 
   function validate(form) {
@@ -112,6 +113,116 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+  // ---------- Exact price: route (or hours) x days, from the price list ----------
+  // Built-in prices come from the page; when the database is connected, Admin > Price list wins.
+  let PRICE_DATA = null;
+  function priceData() {
+    if (PRICE_DATA) return PRICE_DATA;
+    const t = document.querySelector('[data-pay-info]');
+    try { PRICE_DATA = JSON.parse((t && t.dataset.prices) || '{}'); } catch (e) { PRICE_DATA = {}; }
+    return PRICE_DATA;
+  }
+  let dbPricesLoaded = null;
+  function loadDbPrices() {
+    if (dbPricesLoaded) return dbPricesLoaded;
+    dbPricesLoaded = (async () => {
+      if (!window.LNK || !window.LNK.configured) return;
+      try {
+        const rows = await window.LNK.rest('route_prices?select=vehicle_class,route,destination,price_min,price_max&is_active=eq.true&order=sort_order.asc');
+        if (!rows || !rows.length) return;
+        const pd = priceData();
+        Object.values(pd).forEach(c => {
+          const mine = rows.filter(r => String(r.vehicle_class).toLowerCase() === String(c.cls).toLowerCase());
+          if (!mine.length) return;
+          c.routes = mine.filter(r => r.destination !== 'Hourly').map(r => [r.route, r.destination, Number(r.price_min), r.price_max == null ? Number(r.price_min) : Number(r.price_max)]);
+          const h = mine.find(r => r.destination === 'Hourly'); c.hourly = h ? Number(h.price_min) : null;
+        });
+      } catch (e) { /* built-in prices stay */ }
+    })();
+    return dbPricesLoaded;
+  }
+  const normDest = x => String(x || '').toLowerCase().replace(/[^a-z]/g, '');
+  function matchTrip(c, want) {
+    if (!c || !want) return '';
+    if (/^hourly$/i.test(want)) return c.hourly ? 'Hourly' : '';
+    const w = normDest(want);
+    const r = c.routes.find(x => normDest(x[1]) === w) || c.routes.find(x => x[1].split('/').some(part => normDest(part) === w || (w.length > 3 && normDest(part).includes(w)) || (normDest(part).length > 3 && w.includes(normDest(part)))));
+    return r ? r[1] : '';
+  }
+  function fillTrips(form) {
+    const sel = form.elements.trip; if (!sel) return;
+    const slug = form.elements.vehicle_category && form.elements.vehicle_category.value;
+    const c = priceData()[slug];
+    const keep = sel.value || form.dataset.wantTrip || '';
+    let opts;
+    if (!slug) opts = [['', 'Choose a vehicle first']];
+    else if (!c) opts = [['quote', 'Price on request: tell us your trip below']];
+    else {
+      const unit = c.unit === 'per day' ? '/day' : '';
+      opts = [['', 'Choose your route'], ...c.routes.map(([route, dest, lo, hi]) => [dest, `${route} · ${!hi || +hi === +lo ? naira(lo) : `${naira(lo)} – ${naira(hi)}`}${unit}`])];
+      if (c.hourly) opts.push(['Hourly', `Within Ibadan, by the hour · ${naira(c.hourly)}/hour`]);
+      opts.push(['other', 'Another destination (we will quote)']);
+    }
+    sel.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+    const want = c ? (opts.some(o => o[0] === keep) ? keep : matchTrip(c, keep)) : (opts[0] ? opts[0][0] : '');
+    sel.value = want || opts[0][0];
+    if (want) delete form.dataset.wantTrip;
+    const hint = $('[data-trip-hint]', form);
+    if (hint) hint.textContent = !slug ? 'Choose a vehicle first' : !c ? 'Our team will confirm the price for this vehicle' : c.unit === 'per day' ? 'Price per day. Your total is shown above.' : 'Price per trip';
+    syncTrip(form);
+  }
+  // Show "Number of hours" only for hourly hire; require a destination for "other"
+  function syncTrip(form) {
+    const sel = form.elements.trip, hours = form.elements.hire_hours, dest = form.elements.destination;
+    if (!sel) return;
+    const svc = form.dataset.fixedService || (form.elements.service_type && form.elements.service_type.value);
+    const hire = svc === 'vehicle-hiring';
+    const hf = hours && hours.closest('.field');
+    const hourly = hire && sel.value === 'Hourly';
+    if (hf) { hf.classList.toggle('show', hourly); hours.disabled = !hourly; hours.required = hourly; }
+    if (dest && hire) {
+      const needDest = ['other', 'quote'].includes(sel.value);
+      dest.required = needDest;
+      const lab = $('label', dest.closest('.field'));
+      if (lab) { let star = $('.req', lab); if (needDest && !star) { star = document.createElement('span'); star.className = 'req'; star.textContent = '*'; lab.append(' ', star); } if (!needDest && star) star.remove(); }
+    }
+    updatePrice(form);
+  }
+  function dayCount(a, b) {
+    if (!a || !b) return 0;
+    const d = Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+    return d >= 0 ? d + 1 : 0; // pickup and return on the same day = 1 day
+  }
+  function quoteFor(form) {
+    const slug = form.elements.vehicle_category && form.elements.vehicle_category.value;
+    const c = priceData()[slug], trip = form.elements.trip && form.elements.trip.value;
+    if (!c || !trip || trip === 'other' || trip === 'quote') return { kind: 'quote' };
+    if (trip === 'Hourly') {
+      const h = parseInt(form.elements.hire_hours && form.elements.hire_hours.value, 10);
+      if (!c.hourly) return { kind: 'quote' };
+      if (!h || h < 1) return { kind: 'pending', msg: `${naira(c.hourly)} per hour. Enter the number of hours to see your total.` };
+      return { kind: 'exact', total: c.hourly * h, breakdown: `${naira(c.hourly)} × ${h} hour${h > 1 ? 's' : ''}`, trip: 'Within Ibadan, by the hour', hours: h };
+    }
+    const r = c.routes.find(x => x[1] === trip); if (!r) return { kind: 'quote' };
+    const [route, , lo, hi] = r;
+    if (hi && +hi !== +lo) return { kind: 'range', text: `${naira(lo)} – ${naira(hi)}`, trip: route };
+    if (c.unit === 'per day') {
+      const days = dayCount(form.elements.preferred_date && form.elements.preferred_date.value, form.elements.return_date && form.elements.return_date.value);
+      if (!days) return { kind: 'pending', msg: `${naira(lo)} per day. Choose your pickup and return dates to see your total.`, trip: route };
+      return { kind: 'exact', total: lo * days, breakdown: `${naira(lo)} × ${days} day${days > 1 ? 's' : ''}`, trip: route, days };
+    }
+    return { kind: 'exact', total: lo, breakdown: 'per trip', trip: route };
+  }
+  function updatePrice(form) {
+    const out = $('[data-price-out]', form); if (!out) return;
+    const q = quoteFor(form);
+    out.className = `veh-summary__price is-${q.kind}`;
+    out.innerHTML = q.kind === 'exact' ? `<span>Your price</span><strong>${naira(q.total)}</strong><small>${esc(q.breakdown)} · ${esc(q.trip)}</small>`
+      : q.kind === 'pending' ? `<span>Your price</span><small>${esc(q.msg)}</small>`
+      : q.kind === 'range' ? `<span>Price</span><strong>${esc(q.text)}</strong><small>Our team confirms the exact amount for this route.</small>`
+      : `<span>Price</span><small>${form.elements.trip && form.elements.trip.value ? 'Our team will confirm the price for your trip.' : 'Choose your route to see the price.'}</small>`;
+  }
+
   // ---------- "Your vehicle" card at the top of the booking form ----------
   const VEHS = () => window.LNK_VEHICLES || (() => { try { return JSON.parse(document.getElementById('lnk-vehicles').textContent); } catch (e) { return {}; } })();
   function renderVehSummary(form) {
@@ -128,12 +239,14 @@
       <div class="veh-summary__body">
         <span class="veh-summary__label">You're booking</span>
         <strong>${esc(mdl.value || v.name)}</strong>
-        <span class="veh-summary__meta">${esc(v.type)}${v.price ? ` · ${esc(v.price)} per trip` : ' · Price on request'}</span>
+        <span class="veh-summary__meta">${esc(v.type)}${v.price ? ` · ${esc(v.price)}` : ' · Price on request'}</span>
+        <div class="veh-summary__price" data-price-out></div>
         ${v.models.length > 1 ? `<div class="veh-summary__models" role="group" aria-label="Choose a model">${v.models.map(([src, label]) => `<button type="button" data-model="${esc(label)}" class="${label === mdl.value ? 'on' : ''}" aria-pressed="${label === mdl.value}" title="${esc(label)}"><img src="${src}-640.jpg" alt=""><span>${esc(label)}</span></button>`).join('')}<button type="button" data-model="" class="${!mdl.value ? 'on' : ''}" aria-pressed="${!mdl.value}"><span class="any">Any ${esc(v.type)}</span></button></div>` : ''}
         ${window.LNKopenPicker && v.models.length > 1 ? `<button type="button" class="veh-summary__more" data-see="${esc(sel.value)}">See bigger photos</button>` : ''}
       </div>`;
     $$('[data-model]', box).forEach(b => b.addEventListener('click', () => { mdl.value = b.dataset.model; renderVehSummary(form); }));
     const more = $('[data-see]', box); if (more) more.addEventListener('click', () => window.LNKopenPicker(more.dataset.see, Math.max(0, v.models.findIndex(m => m[1] === mdl.value)), more));
+    updatePrice(form);
   }
 
   // ---------- Vehicle hire: pay by bank transfer ----------
@@ -146,15 +259,15 @@
     return { bank: st.bank_name || d.bank, number: st.bank_account_number || d.number, name: st.bank_account_name || d.name, prices };
   }
   function priceFor(info, slug, dest) {
-    const cls = info.prices[slug]; if (!cls || !dest) return null;
-    const norm = x => String(x).toLowerCase().replace(/[^a-z]/g, '');
-    const k = Object.keys(cls).find(x => norm(x) === norm(dest)) || Object.keys(cls).find(x => norm(dest).includes(norm(x)) && norm(x).length > 3);
-    if (!k) return null;
-    const [lo, hi] = cls[k];
-    return { route: k, text: !hi || hi === lo ? naira(lo) : `${naira(lo)} – ${naira(hi)}` };
+    const c = priceData()[slug]; if (!c || !dest) return null;
+    const t = matchTrip(c, dest); const r = t && c.routes.find(x => x[1] === t);
+    if (!r) return null;
+    const [, d, lo, hi] = r;
+    return { route: d, text: !hi || +hi === +lo ? naira(lo) : `${naira(lo)} – ${naira(hi)}` };
   }
   function paymentBlock(info, ref, data, vehicleName) {
-    const p = priceFor(info, data.vehicle_category, data.destination);
+    const q = data._quote && data._quote.kind === 'exact' ? data._quote : null;
+    const p = q ? null : priceFor(info, data.vehicle_category, data.destination);
     return `<div class="pay-box">
       <span class="eyebrow">Next: pay to secure your car</span>
       <p>Transfer to the account below. Use your reference <strong>${esc(ref)}</strong> as the transfer description.</p>
@@ -164,7 +277,8 @@
         <div><dt>Account name</dt><dd>${esc(info.name)}</dd></div>
         <div><dt>Description</dt><dd class="mono">${esc(ref)} <button type="button" class="copy-btn" data-copy="${esc(ref)}">Copy</button></dd></div>
       </dl>
-      <p class="pay-amount">${p ? `Price for ${esc(vehicleName.split(' — ')[0])}, Ibadan to ${esc(p.route)}: <strong>${p.text}</strong> per trip.` : ''} Not sure of the exact amount? Call us on <a href="tel:${esc((window.LNK_CONFIG && window.LNK_CONFIG.phonePrimary) || '07075127282')}">0707 512 7282</a> before you pay.</p>
+      ${q ? `<div class="pay-total"><span>Amount to pay</span><strong>${naira(q.total)}</strong><small>${esc(q.breakdown)} · ${esc(q.trip)}</small></div>` : ''}
+      <p class="pay-amount">${q ? 'Please transfer this exact amount. Questions? Call us on' : `${p ? `Price for ${esc(vehicleName.split(' — ')[0])}, Ibadan to ${esc(p.route)}: <strong>${p.text}</strong>.` : ''} Not sure of the exact amount? Call us on`} <a href="tel:${esc((window.LNK_CONFIG && window.LNK_CONFIG.phonePrimary) || '07075127282')}">0707 512 7282</a>${q ? '.' : ' before you pay.'}</p>
       <form class="paid-form" data-paid-form novalidate>
         <h3>Paid? Upload your receipt</h3>
         <p class="paid-help">Upload a screenshot or PDF of your transfer receipt. We check it against our account, then send you your <strong>booking receipt</strong>, which you show at our office to collect the car.</p>
@@ -175,7 +289,7 @@
           <img class="upload-drop__preview" alt="" hidden data-drop-preview>
         </label>
         <div class="paid-grid">
-          <div><label for="amt-${esc(ref)}">Amount you transferred (₦)</label><input id="amt-${esc(ref)}" name="amount" inputmode="numeric" placeholder="e.g. ${p ? esc(p.text.split(' – ')[0].replace(/[^\d,]/g, '')) : '65,000'}" autocomplete="off"></div>
+          <div><label for="amt-${esc(ref)}">Amount you transferred (₦)</label><input id="amt-${esc(ref)}" name="amount" inputmode="numeric" placeholder="e.g. ${p ? esc(p.text.split(' – ')[0].replace(/[^\d,]/g, '')) : '80,000'}" value="${q ? q.total.toLocaleString('en-NG') : ''}" autocomplete="off"></div>
           <div><label for="payer-${esc(ref)}">Name on the account you paid from</label><input id="payer-${esc(ref)}" name="payer" maxlength="120" autocomplete="name" value="${esc(data.full_name || '')}"></div>
         </div>
         <button class="btn" type="submit">Upload receipt</button>
@@ -327,17 +441,23 @@
       const vehicle = params.get('vehicle');
       const vsel = form.elements.vehicle_category;
       if (form.elements.preferred_model && params.get('model')) form.elements.preferred_model.value = params.get('model').slice(0, 80);
-      if (vsel) vsel.addEventListener('change', () => { if (form.elements.preferred_model) form.elements.preferred_model.value = ''; renderVehSummary(form); });
+      if (vsel) vsel.addEventListener('change', () => { if (form.elements.preferred_model) form.elements.preferred_model.value = ''; renderVehSummary(form); fillTrips(form); });
+      if (form.elements.trip) {
+        if (params.get('dest')) form.dataset.wantTrip = params.get('dest').slice(0, 60);
+        form.elements.trip.addEventListener('change', () => syncTrip(form));
+        ['preferred_date', 'return_date', 'hire_hours'].forEach(n => { const el = form.elements[n]; if (el) { el.addEventListener('change', () => updatePrice(form)); el.addEventListener('input', () => updatePrice(form)); } });
+        loadDbPrices().then(() => fillTrips(form));
+      }
       if (svcSel && svcSel.tagName === 'SELECT') svcSel.addEventListener('change', () => renderVehSummary(form));
       if (vehicle && vsel) {
         if (svcSel && svcSel.tagName === 'SELECT' && !svcSel.value) svcSel.value = 'vehicle-hiring';
         vsel.value = vehicle;
-        populateVehicleOptions(form).then(() => { vsel.value = vehicle; renderVehSummary(form); });
-      } else populateVehicleOptions(form).then(() => renderVehSummary(form));
-      renderVehSummary(form);
+        populateVehicleOptions(form).then(() => { vsel.value = vehicle; renderVehSummary(form); fillTrips(form); });
+      } else populateVehicleOptions(form).then(() => { renderVehSummary(form); fillTrips(form); });
+      renderVehSummary(form); fillTrips(form);
       // Values carried over from the homepage quick booking bar
       const carry = { name: 'full_name', phone: 'phone', date: 'preferred_date', from: 'pickup_location', dest: 'destination' };
-      Object.entries(carry).forEach(([q, field]) => { const v = params.get(q); if (v && form.elements[field] && !form.elements[field].value) form.elements[field].value = v.slice(0, 120); });
+      Object.entries(carry).forEach(([q, field]) => { const v = params.get(q); if (v && form.elements[field] && !form.elements[field].value && !(q === 'dest' && /^hourly$/i.test(v))) form.elements[field].value = v.slice(0, 120); });
       const pick = form.elements.preferred_date, ret = form.elements.return_date;
       if (pick && ret) pick.addEventListener('change', () => { ret.min = pick.value || today; });
       applyService(form);
@@ -360,6 +480,15 @@
       const label = btn.innerHTML;
       btn.disabled = true; btn.textContent = 'Sending…';
       const data = collect(form);
+      let quote = null;
+      if (kind !== 'contact' && (data.service_type || form.dataset.fixedService) === 'vehicle-hiring' && form.elements.trip) {
+        quote = quoteFor(form);
+        const tripLabel = quote.trip || (data.trip === 'other' || data.trip === 'quote' ? 'Other destination' : data.trip);
+        if (!data.destination && quote.trip) data.destination = data.trip === 'Hourly' ? 'Within Ibadan (hourly)' : data.trip;
+        const priceLine = [tripLabel && `Trip: ${tripLabel}`, quote.hours && `${quote.hours} hour${quote.hours > 1 ? 's' : ''}`, quote.days && `${quote.days} day${quote.days > 1 ? 's' : ''}`, quote.kind === 'exact' ? `Website price: ${naira(quote.total)} (${quote.breakdown})` : 'Price: to be confirmed'].filter(Boolean).join(' · ');
+        data.notes = [priceLine, data.notes].filter(Boolean).join('\n').slice(0, 2000);
+      }
+      delete data.trip; delete data.hire_hours;
       if (kind !== 'contact') {
         const extra = [data.preferred_model && `Preferred model: ${data.preferred_model}`, data.preferred_colour && `Preferred colour: ${data.preferred_colour}`].filter(Boolean).join(' · ');
         if (extra && (data.service_type || form.dataset.fixedService) === 'vehicle-hiring') data.notes = [extra, data.notes].filter(Boolean).join('\n').slice(0, 2000);
@@ -370,7 +499,7 @@
         const res = await window.LNK.rest(`rpc/${fn}`, { method: 'POST', body: { payload: data } });
         const ref = res && (res.reference || (Array.isArray(res) && res[0] && res[0].reference));
         if (!ref) throw new Error('No reference returned');
-        kind === 'contact' ? successContact(form, ref) : successBooking(form, ref, data);
+        kind === 'contact' ? successContact(form, ref) : successBooking(form, ref, { ...data, _quote: quote });
       } catch (err) {
         btn.disabled = false; btn.innerHTML = label;
         const serverMsg = err && err.status === 400 && err.message && !/JSON|HTTP/.test(err.message) ? `<br><small>${esc(err.message)}</small>` : '';

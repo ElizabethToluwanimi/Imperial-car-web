@@ -13,6 +13,8 @@ rows = []
 for ci, c in enumerate(pcs):
     for i, r in enumerate(c['routes']):
         rows.append(f"({q(c['cls'])},{q(r[0])},{q(r[1])},{r[2]},{r[3]},{(ci+1)*100 + (i+1)*10})")
+    if c.get('hourly'):
+        rows.append(f"({q(c['cls'])},{q('Within Ibadan, per hour')},{q('Hourly')},{c['hourly']},{c['hourly']},{(ci+1)*100 + 95})")
 if rows:
     sql += "\ninsert into public.route_prices (vehicle_class, route, destination, price_min, price_max, sort_order)\nselect * from (values\n" + ",\n".join(rows) + "\n) as v(vehicle_class, route, destination, price_min, price_max, sort_order)\nwhere not exists (select 1 from public.route_prices);\n"
 open(os.path.join(root, 'supabase/migrations/20261208000200_seed.sql'), 'w').write(sql)

@@ -638,9 +638,9 @@
             if (!mine.length) return;
             const first = ul.querySelector('a.btn');
             const base = first ? first.getAttribute('href').split('&dest=')[0] : `/book/?service=vehicle-hiring&vehicle=${ul.dataset.slug}&from=Ibadan`;
-            ul.innerHTML = mine.map(r => `<li><span class="route">${escapeHtml(r.route)}</span><span class="amt">${rng(r)}</span><a class="btn btn--sm" href="${escapeHtml(base)}&dest=${encodeURIComponent(r.destination)}" aria-label="Book ${escapeHtml(r.vehicle_class)}: ${escapeHtml(r.route)}">Book</a></li>`).join('');
+            ul.innerHTML = mine.map(r => { const hr = r.destination === 'Hourly'; return `<li${hr ? ' class="is-hourly"' : ''}><span class="route">${escapeHtml(hr ? 'Within Ibadan, by the hour' : r.route)}</span><span class="amt">${rng(r)}${hr ? ' <small>/ hour</small>' : ''}</span><a class="btn btn--sm" href="${escapeHtml(base)}&dest=${encodeURIComponent(r.destination)}" aria-label="Book ${escapeHtml(r.vehicle_class)}: ${escapeHtml(r.route)}">Book</a></li>`; }).join('');
             const tab = document.getElementById(`pt-${ul.dataset.slug}`);
-            const low = Math.min(...mine.map(r => Number(r.price_min)));
+            const low = Math.min(...mine.filter(r => r.destination !== 'Hourly').map(r => Number(r.price_min)));
             if (tab && tab.querySelector('small')) tab.querySelector('small').textContent = `from ${n(low)}`;
           });
         }

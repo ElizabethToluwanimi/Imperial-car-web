@@ -13,6 +13,8 @@ const CLASS_NAMES = { 'sedan': 'Sedan', 'mini-suv': 'Mini SUV', 'suv': 'SUV', 's
 const clsName = c => CLASS_NAMES[c] || c || '—';
 // Link to the customer's booking receipt page, and a WhatsApp message that sends it to them
 const receiptUrl = b => `${new URL('../receipt/' + (/\.html$/.test(location.pathname) ? 'index.html' : ''), location.href).href}?ref=${encodeURIComponent(b.reference)}&code=${encodeURIComponent(b.pickup_code || '')}`;
+// "Website price: ₦240,000 (...)" written into the notes by the booking form
+const websitePrice = b => { const m = String(b.notes || '').match(/Website price: ₦([\d,]+)/); return m ? Number(m[1].replace(/,/g, '')) * 100 : null; };
 const waNumber = phone => { const d = String(phone || '').replace(/\D/g, ''); return d.startsWith('234') ? d : d.startsWith('0') ? `234${d.slice(1)}` : d; };
 const receiptWa = b => `https://wa.me/${waNumber(b.phone)}?text=${encodeURIComponent(`Hello ${String(b.full_name || '').split(' ')[0]}, your payment for booking ${b.reference} has been confirmed. Your car is booked.\n\nYour booking receipt: ${receiptUrl(b)}\nPickup code: ${b.pickup_code}\n\nPlease show this receipt and a valid ID at our office to collect your vehicle.\nLNK Imperial Logistics Ltd`)}`;
 // today's date in Lagos (YYYY-MM-DD), and n days from it
@@ -227,7 +229,7 @@ async function openBooking(reference) {
     ['Preferred date', b.preferred_date], ['Preferred time', b.preferred_time], ['Return date', b.return_date], ['Passengers', b.passengers], ['Driver required', b.driver_required],
     ['Customer notes', b.notes], ['Submitted from', b.source_page], ['Received', fmtDate(b.created_at)], ['Payment status', PAY_LABELS[b.payment_status] || b.payment_status.replace(/_/g, ' ')],
     ['Assigned vehicle', b.assigned_vehicle], ['Driver', [b.driver_name, b.driver_phone].filter(Boolean).join(' · ')], ['Went out', b.hired_out_at ? fmtDate(b.hired_out_at) : ''], ['Returned', b.returned_at ? fmtDate(b.returned_at) : ''],
-    ['Paid from (account name)', b.payer_name], ['Amount customer says they paid', b.amount_paid_kobo ? ngnWhole(b.amount_paid_kobo) : ''], ['Pickup code', b.pickup_code], ['Customer reported payment', b.payment_reported_at ? fmtDate(b.payment_reported_at) : ''],
+    ['Paid from (account name)', b.payer_name], ['Website price', websitePrice(b) ? ngnWhole(websitePrice(b)) : ''], ['Amount customer says they paid', b.amount_paid_kobo ? ngnWhole(b.amount_paid_kobo) : ''], ['Pickup code', b.pickup_code], ['Customer reported payment', b.payment_reported_at ? fmtDate(b.payment_reported_at) : ''],
     ['Payment confirmed', b.payment_confirmed_at ? fmtDate(b.payment_confirmed_at) : ''], ['Booking email sent', b.confirmation_email_sent_at ? fmtDate(b.confirmation_email_sent_at) : ''],
   ].filter(([, v]) => v !== null && v !== undefined && v !== '');
   const waMsg = `Hello ${b.full_name.split(' ')[0]}, this is LNK Imperial Logistics Ltd regarding your request ${b.reference}.`;
@@ -309,9 +311,9 @@ function payPanel(b, proofUrl) {
   return `<form class="card pay-panel" data-confirm-pay>
     <h3 style="margin:0 0 6px">Bank transfer payment</h3>
     ${b.payment_status === 'payment_submitted'
-      ? `<p class="muted" style="margin:0 0 10px">The customer uploaded a receipt${b.amount_paid_kobo ? ` for <strong>${ngnWhole(b.amount_paid_kobo)}</strong>` : ''}${b.payer_name ? ` from an account named <strong>${esc(b.payer_name)}</strong>` : ''}. <strong>Check the bank app</strong> for a transfer with reference <strong>${esc(b.reference)}</strong> before confirming. A screenshot alone is not proof of payment.</p>${proof}`
+      ? `${websitePrice(b) && b.amount_paid_kobo && websitePrice(b) !== b.amount_paid_kobo ? `<div class="amount-warn">⚠ The website price is <strong>${ngnWhole(websitePrice(b))}</strong> but the customer says they paid <strong>${ngnWhole(b.amount_paid_kobo)}</strong>. Check the amount in the bank app.</div>` : ''}<p class="muted" style="margin:0 0 10px">${websitePrice(b) ? `Website price: <strong>${ngnWhole(websitePrice(b))}</strong>. ` : ''}The customer uploaded a receipt${b.amount_paid_kobo ? ` for <strong>${ngnWhole(b.amount_paid_kobo)}</strong>` : ''}${b.payer_name ? ` from an account named <strong>${esc(b.payer_name)}</strong>` : ''}. <strong>Check the bank app</strong> for a transfer with reference <strong>${esc(b.reference)}</strong> before confirming. A screenshot alone is not proof of payment.</p>${proof}`
       : `<p class="muted" style="margin:0 0 10px">Waiting for the customer to pay and upload a receipt. If they paid another way (for example, they brought the receipt to the office), you can still confirm once the money is in the account.</p>`}
-    <div class="field" style="margin-top:12px"><label>Amount received in the bank app (₦)</label><input name="amount" inputmode="numeric" value="${b.amount_paid_kobo ? b.amount_paid_kobo / 100 : (b.quoted_amount_kobo ? b.quoted_amount_kobo / 100 : '')}"></div>
+    <div class="field" style="margin-top:12px"><label>Amount received in the bank app (₦)</label><input name="amount" inputmode="numeric" value="${b.amount_paid_kobo ? b.amount_paid_kobo / 100 : (b.quoted_amount_kobo ? b.quoted_amount_kobo / 100 : (websitePrice(b) ? websitePrice(b) / 100 : ''))}"></div>
     <button class="btn btn--navy" type="submit">Confirm payment &amp; issue receipt</button>
     <p class="muted" style="margin:10px 0 0;font-size:.82rem">This issues a booking receipt with a pickup code, emails it to the customer (once email is set up) and lets you send it on WhatsApp.</p>
   </form>`;
@@ -543,9 +545,9 @@ function priceForm(r = {}) {
   <div class="row2"><div class="field"><label>Vehicle class</label><input name="vehicle_class" list="lnk-classes" value="${esc(r.vehicle_class || 'Sedan')}"><datalist id="lnk-classes"><option value="Sedan"><option value="Mini SUV"><option value="SUV"><option value="Space Bus"></datalist><div class="hint">Must match a tab on the website: Sedan, Mini SUV, SUV or Space Bus</div></div>
   <div class="field"><label>Display order</label><input name="sort_order" type="number" value="${r.sort_order ?? 100}"></div></div>
   <div class="field"><label>Route</label><input name="route" value="${esc(r.route || 'Ibadan to ')}" placeholder="e.g. Ibadan to Abuja"></div>
-  <div class="field"><label>Destination (fills the booking form)</label><input name="destination" value="${esc(r.destination || '')}" placeholder="e.g. Abuja"></div>
-  <div class="row2"><div class="field"><label>Lowest price (₦)</label><input name="price_min" type="number" min="0" step="1000" value="${r.price_min ?? ''}"></div>
-  <div class="field"><label>Highest price (₦) <span class="opt">(optional)</span></label><input name="price_max" type="number" min="0" step="1000" value="${r.price_max ?? ''}"></div></div>
+  <div class="field"><label>Destination (fills the booking form)</label><input name="destination" value="${esc(r.destination || '')}" placeholder="e.g. Abuja"><div class="hint">Type <strong>Hourly</strong> here for the per-hour rate within Ibadan.</div></div>
+  <div class="row2"><div class="field"><label>Price (₦) <span class="opt">exact price, or the lowest of a range</span></label><input name="price_min" type="number" min="0" step="1000" value="${r.price_min ?? ''}"></div>
+  <div class="field"><label>Highest price (₦) <span class="opt">leave empty for an exact price</span></label><input name="price_max" type="number" min="0" step="1000" value="${r.price_max ?? ''}"></div></div>
   <label class="check"><input type="checkbox" name="is_active" ${r.is_active !== false ? 'checked' : ''}> Show on website</label>
   <div class="btn-row"><button class="btn btn--navy" type="submit">Save</button>${r.id ? '<button type="button" class="btn btn--danger" data-del>Delete</button>' : ''}</div></form>`);
   const f = $('[data-f]');

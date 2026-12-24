@@ -135,3 +135,4 @@ td.nowrap { white-space: nowrap; }
 .verify__res.bad > strong { color: #A12626; font-size: 1.1rem; }
 .verify__grid { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; margin: 10px 0; font-size: .92rem; }
 .verify__grid span { color: var(--muted); }
+.amount-warn { background: #FFF1D6; border: 1px solid #F2C46B; color: #7A4300; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: .9rem; }

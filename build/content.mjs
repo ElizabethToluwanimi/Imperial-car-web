@@ -101,7 +101,7 @@ export const fleetImage = f => `${f.local}.jpg`;
 // Vehicles shown in the moving carousel and on the Fleet page.
 // Staff can add, edit, price or hide vehicles from Admin > Vehicles once Supabase is connected.
 export const fleet = [
-  { slug: 'sedan', name: 'Sedan Cars', type: 'Sedan', filter: 'cars', local: '/assets/img/fleet/economy', alt: 'Silver saloon car of the kind used for sedan hire', blurb: 'Toyota Camry, Toyota Avalon, Hyundai Elantra, Hyundai Sonata, Honda Accord, Honda Civic and similar (2012–2015 models).', specs: ['2012–2015 models', 'Ibadan & interstate'], price: 'From ₦65,000', priceLink: true, label: 'Honda Civic',
+  { slug: 'sedan', name: 'Sedan Cars', type: 'Sedan', filter: 'cars', local: '/assets/img/fleet/economy', alt: 'Silver saloon car of the kind used for sedan hire', blurb: 'Toyota Camry, Toyota Avalon, Hyundai Elantra, Hyundai Sonata, Honda Accord, Honda Civic and similar (2012–2015 models).', specs: ['2012–2015 models', 'Ibadan & interstate'], price: 'From ₦80,000', priceNote: 'or ₦20,000/hour in Ibadan', priceLink: true, label: 'Honda Civic',
     slides: [['/assets/img/models/toyota-camry', 'Toyota Camry'], ['/assets/img/models/honda-accord', 'Honda Accord'], ['/assets/img/models/hyundai-elantra', 'Hyundai Elantra'], ['/assets/img/models/toyota-avalon', 'Toyota Avalon'], ['/assets/img/models/hyundai-sonata', 'Hyundai Sonata'], ['/assets/img/models/honda-civic', 'Honda Civic']] },
   { slug: 'mini-suv', name: 'Mini SUVs', type: 'Mini SUV', filter: 'suv', local: '/assets/img/fleet/rav4', alt: 'White Toyota RAV4 compact SUV parked outside a modern glass building', blurb: 'Toyota RAV4, Toyota Venza, Honda CR-V, Hyundai Tucson, Hyundai Santa Fe and similar.', specs: ['Compact SUV', 'City & interstate'], price: 'From ₦75,000', priceLink: true, label: 'Toyota RAV4',
     slides: [['/assets/img/models/toyota-venza', 'Toyota Venza'], ['/assets/img/models/honda-crv', 'Honda CR-V'], ['/assets/img/models/hyundai-santa-fe', 'Hyundai Santa Fe'], ['/assets/img/models/toyota-rav4', 'Toyota RAV4']] },
@@ -117,8 +117,10 @@ export const fleet = [
 const R = ['Ibadan to Ibadan|Within Ibadan', 'Ibadan to Lagos Mainland|Lagos Mainland', 'Ibadan to Lagos Island|Lagos Island', 'Ibadan to Ilorin|Ilorin', 'Ibadan to Ogbomoso|Ogbomoso', 'Ibadan to Ilesha|Ilesha', 'Ibadan to Akure|Akure', 'Ibadan to Ekiti|Ekiti', 'Ibadan to Ado-Ekiti|Ado-Ekiti'];
 const rows = prices => R.map((r, i) => { const [route, dest] = r.split('|'); return [route, dest, prices[i][0], prices[i][1]]; });
 export const priceClasses = [
-  { cls: 'Sedan', slug: 'sedan', note: 'Seat-down sedan cars (2012–2015 models)', models: ['Toyota Camry', 'Toyota Avalon', 'Hyundai Elantra', 'Hyundai Sonata', 'Honda Accord', 'Honda Civic'],
-    routes: rows([[65000, 100000], [120000, 150000], [140000, 180000], [140000, 180000], [110000, 150000], [120000, 130000], [140000, 150000], [150000, 180000], [170000, 210000]]) },
+  // Sedan: exact price per route, per day (client price list, Dec 2026), plus hourly hire within Ibadan
+  { cls: 'Sedan', slug: 'sedan', note: 'Seat-down sedan cars (2012–2015 models, e.g. 2014 Hyundai Elantra)', models: ['Toyota Camry', 'Toyota Avalon', 'Hyundai Elantra', 'Hyundai Sonata', 'Honda Accord', 'Honda Civic'],
+    unit: 'per day', hourly: 20000,
+    routes: [['Ibadan to Ibadan', 'Within Ibadan', 80000, 80000], ['Ibadan to Lagos Mainland', 'Lagos Mainland', 120000, 120000], ['Ibadan to Lagos Island', 'Lagos Island', 150000, 150000], ['Ibadan to Ilorin', 'Ilorin', 160000, 160000], ['Ibadan to Ogbomoso / Oyo', 'Ogbomoso / Oyo', 130000, 130000], ['Ibadan to Ilesa / Osogbo / Ile-Ife', 'Ilesa / Osogbo / Ile-Ife', 120000, 120000], ['Ibadan to Akure / Ondo', 'Akure / Ondo', 140000, 140000], ['Ibadan to Ado-Ekiti', 'Ado-Ekiti', 180000, 180000]] },
   { cls: 'Mini SUV', slug: 'mini-suv', note: 'Compact SUVs', models: ['Toyota RAV4', 'Toyota Venza', 'Honda CR-V', 'Hyundai Tucson', 'Hyundai Santa Fe'],
     routes: rows([[75000, 80000], [145000, 165000], [160000, 180000], [150000, 160000], [122000, 130000], [140000, 150000], [160000, 160000], [170000, 170000], [180000, 190000]]) },
   { cls: 'SUV', slug: 'suv', note: 'Full-size SUVs', models: ['Toyota Highlander', 'Toyota Prado', 'Lexus GX460', 'Kia Sorento'],

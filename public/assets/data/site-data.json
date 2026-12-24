@@ -12,7 +12,8 @@
         "2012–2015 models",
         "Ibadan & interstate"
       ],
-      "price": "From ₦65,000",
+      "price": "From ₦80,000",
+      "priceNote": "or ₦20,000/hour in Ibadan",
       "priceLink": true,
       "label": "Honda Civic",
       "slides": [
@@ -346,7 +347,7 @@
     {
       "cls": "Sedan",
       "slug": "sedan",
-      "note": "Seat-down sedan cars (2012–2015 models)",
+      "note": "Seat-down sedan cars (2012–2015 models, e.g. 2014 Hyundai Elantra)",
       "models": [
         "Toyota Camry",
         "Toyota Avalon",
@@ -355,60 +356,56 @@
         "Honda Accord",
         "Honda Civic"
       ],
+      "unit": "per day",
+      "hourly": 20000,
       "routes": [
         [
           "Ibadan to Ibadan",
           "Within Ibadan",
-          65000,
-          100000
+          80000,
+          80000
         ],
         [
           "Ibadan to Lagos Mainland",
           "Lagos Mainland",
           120000,
-          150000
+          120000
         ],
         [
           "Ibadan to Lagos Island",
           "Lagos Island",
-          140000,
-          180000
+          150000,
+          150000
         ],
         [
           "Ibadan to Ilorin",
           "Ilorin",
-          140000,
-          180000
+          160000,
+          160000
         ],
         [
-          "Ibadan to Ogbomoso",
-          "Ogbomoso",
-          110000,
-          150000
-        ],
-        [
-          "Ibadan to Ilesha",
-          "Ilesha",
-          120000,
+          "Ibadan to Ogbomoso / Oyo",
+          "Ogbomoso / Oyo",
+          130000,
           130000
         ],
         [
-          "Ibadan to Akure",
-          "Akure",
-          140000,
-          150000
+          "Ibadan to Ilesa / Osogbo / Ile-Ife",
+          "Ilesa / Osogbo / Ile-Ife",
+          120000,
+          120000
         ],
         [
-          "Ibadan to Ekiti",
-          "Ekiti",
-          150000,
-          180000
+          "Ibadan to Akure / Ondo",
+          "Akure / Ondo",
+          140000,
+          140000
         ],
         [
           "Ibadan to Ado-Ekiti",
           "Ado-Ekiti",
-          170000,
-          210000
+          180000,
+          180000
         ]
       ]
     },

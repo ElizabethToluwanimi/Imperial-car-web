@@ -217,7 +217,8 @@ function field({ name, label, type = 'text', forS, req, options, placeholder = '
 }
 
 let formCount = 0;
-const priceLookup = JSON.stringify(Object.fromEntries(priceClasses.map(c => [c.slug, Object.fromEntries(c.routes.map(r => [r[1], [r[2], r[3]]]))])));
+// Price data for the booking form's exact-price calculation (the database version replaces it when connected)
+const priceLookup = JSON.stringify(Object.fromEntries(priceClasses.map(c => [c.slug, { cls: c.cls, unit: c.unit || 'per trip', hourly: c.hourly || null, routes: c.routes }])));
 const payData = () => `<template data-pay-info data-bank="${esc(company.bank.name)}" data-number="${esc(company.bank.number)}" data-name="${esc(company.bank.accountName)}" data-prices='${priceLookup.replace(/'/g, '&#39;')}'></template>`;
 function bookingForm({ service = '', title = 'Request a service', intro = '', anchor = 'enquiry' } = {}) {
   const fid = `bk${++formCount}`;
@@ -229,6 +230,8 @@ function bookingForm({ service = '', title = 'Request a service', intro = '', an
     fixed ? `<input type="hidden" name="service_type" value="${service}">`
       : field({ name: 'service_type', label: 'Service type', type: 'select', req: 'all', options: SERVICE_OPTIONS }),
     field({ name: 'vehicle_category', label: 'Vehicle category', type: 'select', forS: 'vehicle-hiring', req: 'vehicle-hiring', options: [...fleet.map(f => [f.slug, `${f.name} — ${f.type}`]), ['not-sure', 'Not sure yet — please advise']] }),
+    field({ name: 'trip', label: 'Trip / route', type: 'select', forS: 'vehicle-hiring', req: 'vehicle-hiring', options: [['', 'Choose your route']], hint: '<span data-trip-hint>Choose a vehicle first</span>' }),
+    field({ name: 'hire_hours', label: 'Number of hours', type: 'number', forS: 'vehicle-hiring', optional: true, attrs: 'min="1" max="12" step="1" inputmode="numeric" data-hours' }),
     field({ name: 'preferred_colour', label: 'Preferred colour', type: 'select', forS: 'vehicle-hiring', optional: true, options: [['', 'Any colour'], ['Black', 'Black'], ['White', 'White'], ['Silver / Grey', 'Silver / Grey'], ['Blue', 'Blue'], ['Red', 'Red'], ['Other', 'Other (add in notes)']] }),
     field({ name: 'company_name', label: 'Company / organisation', forS: 'supply-chain', optional: true, attrs: 'maxlength="160" autocomplete="organization"' }),
     field({ name: 'enquiry_category', label: 'Requirement', type: 'select', forS: 'supply-chain', req: 'supply-chain', options: ['Business logistics requirements', 'Transportation coordination', 'Goods movement', 'Supply chain support', 'Corporate service enquiry'] }),
@@ -534,7 +537,7 @@ function fleetCard(f, i = 0, clone = false) {
     <h3>${f.name}</h3>
     <p>${f.blurb}</p>
     <ul class="specs">${f.specs.map(s => `<li>${s}</li>`).join('')}</ul>
-    <div class="fleet-card__foot"><span class="price">${f.price ? `${f.price}${f.priceLink ? ` <a class="price-link" href="/vehicle-hiring/#prices"${tab}>See prices</a>` : ''}` : 'Price on request'}</span><a class="btn btn--sm" href="/book/?service=vehicle-hiring&amp;vehicle=${f.slug}"${tab}>Book this vehicle</a></div>
+    <div class="fleet-card__foot"><span class="price">${f.price ? `${f.price}${f.priceNote ? `<small class="price-note">${esc(f.priceNote)}</small>` : ''}${f.priceLink ? ` <a class="price-link" href="/vehicle-hiring/#prices"${tab}>See prices</a>` : ''}` : 'Price on request'}</span><a class="btn btn--sm" href="/book/?service=vehicle-hiring&amp;vehicle=${f.slug}"${tab}>Book this vehicle</a></div>
   </div>
 </article>`;
 }
@@ -543,14 +546,15 @@ function fleetCard(f, i = 0, clone = false) {
 const naira = n => `₦${Number(n).toLocaleString('en-NG')}`;
 const priceRange = (lo, hi) => (!hi || Number(hi) === Number(lo)) ? naira(lo) : `${naira(lo)} – ${naira(hi)}`;
 function priceRows(c) {
-  return c.routes.map(([route, dest, lo, hi]) => `<li><span class="route">${esc(route)}</span><span class="amt">${priceRange(lo, hi)}</span><a class="btn btn--sm" href="/book/?service=vehicle-hiring&amp;vehicle=${c.slug}&amp;from=Ibadan&amp;dest=${encodeURIComponent(dest)}" aria-label="Book ${esc(c.cls)}: ${esc(route)}">Book</a></li>`).join('');
+  return c.routes.map(([route, dest, lo, hi]) => `<li><span class="route">${esc(route)}</span><span class="amt">${priceRange(lo, hi)}</span><a class="btn btn--sm" href="/book/?service=vehicle-hiring&amp;vehicle=${c.slug}&amp;from=Ibadan&amp;dest=${encodeURIComponent(dest)}" aria-label="Book ${esc(c.cls)}: ${esc(route)}">Book</a></li>`).join('')
+    + (c.hourly ? `<li class="is-hourly"><span class="route">Within Ibadan, by the hour</span><span class="amt">${naira(c.hourly)} <small>/ hour</small></span><a class="btn btn--sm" href="/book/?service=vehicle-hiring&amp;vehicle=${c.slug}&amp;from=Ibadan&amp;dest=Hourly" aria-label="Book ${esc(c.cls)} by the hour within Ibadan">Book</a></li>` : '');
 }
 function priceList() {
   return `<section class="section" id="prices">
   <div class="container">
     <div class="head-row reveal">
       <div class="section-head"><span class="eyebrow">Price list</span><h2>Vehicle hiring <em>prices.</em></h2>
-        <p class="lead">Ibadan routes · prices per trip in Naira. The final price depends on the exact pickup point, timing and requirements, and our team confirms it when you book.</p></div>
+        <p class="lead">Departing Ibadan, in Naira. Sedan prices are exact, per day; the booking form works out your total. For other classes our team confirms the exact price when you book.</p></div>
       <a class="btn btn--whatsapp" href="${wa('hiring')}" target="_blank" rel="noopener" data-wa="hiring">${icon.whatsapp} Ask on WhatsApp</a>
     </div>
     <div class="price-tabs reveal" data-price-tabs>
@@ -565,9 +569,9 @@ function priceList() {
           <a class="btn" href="/book/?service=vehicle-hiring&amp;vehicle=${c.slug}&amp;from=Ibadan" style="margin-top:20px">Book a ${esc(c.cls)} ${icon.arrow}</a>
         </div>
         <div class="price-card">
-          <div class="price-card__head"><span>Route</span><span>${esc(c.cls)} price</span></div>
+          <div class="price-card__head"><span>Route</span><span>${esc(c.cls)} · ${esc(c.unit || 'per trip')}</span></div>
           <ul class="price-rows" data-price-table data-class="${esc(c.cls)}" data-slug="${c.slug}">${priceRows(c)}</ul>
-          <p class="price-card__foot">${esc(c.cls)} · departing Ibadan · prices per trip</p>
+          <p class="price-card__foot">${esc(c.cls)} · departing Ibadan · ${c.unit === 'per day' ? 'price per day; a trip over several days is charged per day' : 'prices per trip, final price confirmed when you book'}</p>
         </div>
       </div>`).join('')}
     </div>

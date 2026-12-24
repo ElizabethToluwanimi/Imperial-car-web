@@ -48,21 +48,24 @@
 
   const money = n => `₦${Number(n).toLocaleString('en-NG')}`;
   const range = r => (!r.max || Number(r.max) === Number(r.min)) ? money(r.min) : `${money(r.min)} – ${money(r.max)}`;
-  const ALIASES = { 'lagos island': ['lagos island', 'island', 'vi', 'victoria island', 'lekki', 'ikoyi'], 'lagos mainland': ['lagos mainland', 'mainland', 'ikeja', 'yaba', 'surulere', 'ojota'], 'within ibadan': ['within ibadan', 'inside ibadan', 'around ibadan', 'ibadan to ibadan', 'in ibadan', 'town service'], 'ilesha': ['ilesha', 'ilesa'], 'ado-ekiti': ['ado-ekiti', 'ado ekiti', 'ado'] };
+  const ALIASES = { 'lagos island': ['lagos island', 'island', 'vi', 'victoria island', 'lekki', 'ikoyi'], 'lagos mainland': ['lagos mainland', 'mainland', 'ikeja', 'yaba', 'surulere', 'ojota'], 'within ibadan': ['within ibadan', 'inside ibadan', 'around ibadan', 'ibadan to ibadan', 'in ibadan', 'town service'], 'ilesha': ['ilesha', 'ilesa'], 'ilesa': ['ilesa', 'ilesha'], 'ile-ife': ['ile-ife', 'ile ife', 'ife'], 'ado-ekiti': ['ado-ekiti', 'ado ekiti', 'ado'], 'hourly': ['per hour', 'hourly', 'by the hour', 'an hour', '1 hour', 'hours'] };
+  // all names a destination answers to ("Akure / Ondo" -> akure, ondo)
+  const destNames = d => d.toLowerCase().split(/\s*\/\s*/).flatMap(k => ALIASES[k] || [k]);
+  // Every route (any class) whose destination is named in the text; the longest name wins per class
   function findRoute(t) {
     if (!routes.length) return null;
-    let best = null, len = 0;
-    for (const r of routes) {
-      const key = r.destination.toLowerCase();
-      const names = ALIASES[key] || [key];
-      for (const n of names) if (t.includes(` ${n} `) || t.includes(` ${n}`)) { if (n.length > len) { best = r; len = n.length; } }
+    const perClass = {};
+    for (const r of routes) for (const n of destNames(r.destination)) if (t.includes(` ${n} `) || t.includes(` ${n}`)) {
+      if (!perClass[r.cls] || n.length > perClass[r.cls].len) perClass[r.cls] = { r, len: n.length };
     }
+    let hits = Object.values(perClass).map(x => x.r);
+    if (hits.length > 1 && hits.some(r => r.destination === 'Hourly') && hits.some(r => r.destination !== 'Hourly')) hits = hits.filter(r => r.destination === 'Hourly');
     // plain "lagos" without island/mainland: show both
-    if (!best && / lagos /.test(t)) return routes.filter(r => /lagos/i.test(r.destination));
-    return best;
+    if (!hits.length && / lagos /.test(t)) hits = routes.filter(r => /lagos/i.test(r.destination));
+    return hits.length ? hits : null;
   }
   const bookRoute = r => ({ label: `Book ${r.destination}`, href: link(`book/index.html?service=vehicle-hiring&vehicle=sedan&from=Ibadan&dest=${encodeURIComponent(r.destination)}`) });
-  const classSummary = () => ({ text: `<strong>Vehicle hire from Ibadan</strong> (per trip):<br>${classes.map(c => { const rs = routes.filter(r => r.cls === c.cls); const lo = Math.min(...rs.map(r => r.min)); return `• <strong>${esc(c.cls)}</strong> (${esc(c.models.slice(0, 3).join(', '))}…): from ${money(lo)}`; }).join('<br>')}<br><br>Ask me about a route, for example “SUV to Akure” or “how much to Lagos Island”.`, actions: [A.page('vehicle-hiring/index.html#prices', 'See full price list'), A.book('vehicle-hiring', 'Book a vehicle')], chips: classes.map(c => `${c.cls} prices`) });
+  const classSummary = () => ({ text: `<strong>Vehicle hire from Ibadan</strong>:<br>${classes.map(c => { const rs = routes.filter(r => r.cls === c.cls && r.destination !== 'Hourly'); const lo = Math.min(...rs.map(r => r.min)); const hr = routes.find(r => r.cls === c.cls && r.destination === 'Hourly'); return `• <strong>${esc(c.cls)}</strong> (${esc(c.models.slice(0, 3).join(', '))}…): from ${money(lo)} ${c.unit === 'per day' ? 'per day' : 'per trip'}${hr ? ` or ${money(hr.min)} per hour in Ibadan` : ''}`; }).join('<br>')}<br><br>Ask me about a route, for example “SUV to Akure” or “how much to Lagos Island”.`, actions: [A.page('vehicle-hiring/index.html#prices', 'See full price list'), A.book('vehicle-hiring', 'Book a vehicle')], chips: classes.map(c => `${c.cls} prices`) });
 
   const INTENTS = [
     { id: 'greet', k: ['hello', 'hi', 'hey', 'good morning', 'good afternoon', 'good evening', 'how far', 'howdy', 'sup'], strong: true,
@@ -93,7 +96,7 @@
         if (cls) {
           const c = classes.find(x => x.cls.toLowerCase() === cls);
           const rs = routes.filter(r => r.cls.toLowerCase() === cls);
-          return { text: `<strong>${esc(c.cls)}</strong> (${esc(c.models.join(', '))} and similar), per trip from Ibadan:<br>${rs.map(r => `• ${esc(r.route)}: <strong>${range(r)}</strong>`).join('<br>')}`, actions: [{ label: `Book a ${c.cls}`, href: link(`book/index.html?service=vehicle-hiring&vehicle=${c.slug}&from=Ibadan`) }, A.page('vehicle-hiring/index.html#prices', 'Full price list')] };
+          return { text: `<strong>${esc(c.cls)}</strong> (${esc(c.models.join(', '))} and similar), ${c.unit === 'per day' ? 'per day' : 'per trip'} from Ibadan:<br>${rs.map(r => r.destination === 'Hourly' ? `• Within Ibadan, by the hour: <strong>${range(r)}</strong> per hour` : `• ${esc(r.route)}: <strong>${range(r)}</strong>`).join('<br>')}`, actions: [{ label: `Book a ${c.cls}`, href: link(`book/index.html?service=vehicle-hiring&vehicle=${c.slug}&from=Ibadan`) }, A.page('vehicle-hiring/index.html#prices', 'Full price list')] };
         }
         return classSummary();
       }
@@ -150,15 +153,16 @@
     const hit = findRoute(t);
     const otherService = best && ['freight', 'supply', 'detailing', 'location', 'contact'].includes(best.id) && bestScore >= 1;
     if (hit && !otherService && (/price|cost|how much|rate|charge|fare|hire|car|sedan|suv|bus|go to|going|travel|trip|transport|ride| to /.test(t) || bestScore < 2)) {
-      const dests = [...new Set((Array.isArray(hit) ? hit : [hit]).map(r => r.destination))];
       const cls = findClass(t);
+      const rs = hit.filter(r => !cls || r.cls.toLowerCase() === cls);
+      const shown = rs.length ? rs : hit;
+      const unitOf = r => r.destination === 'Hourly' ? ' per hour' : ((classes.find(c => c.cls === r.cls) || {}).unit === 'per day' ? ' per day' : ' per trip');
       return { intent: { id: 'route-hit', a: () => {
-        const parts = dests.map(dest => {
-          const rs = routes.filter(r => r.destination === dest && (!cls || r.cls.toLowerCase() === cls));
-          return `<strong>${esc(rs[0] ? rs[0].route : dest)}</strong><br>${rs.map(r => `${esc(r.cls)}: <strong>${range(r)}</strong>`).join('<br>')}`;
-        });
-        const bookCls = cls || 'sedan';
-        return { text: `${parts.join('<br><br>')}<br><br>Prices are per trip. The team confirms the final price when you book.`, actions: [...dests.map(dest => ({ label: `Book ${cls ? classes.find(c => c.cls.toLowerCase() === cls)?.cls + ' ' : ''}to ${dest}`.replace('to Within', 'within'), href: link(`book/index.html?service=vehicle-hiring&vehicle=${slugOf(bookCls)}&from=Ibadan&dest=${encodeURIComponent(dest)}`) })), A.page('vehicle-hiring/index.html#prices', 'Full price list')] };
+        const lines = shown.map(r => `${esc(r.cls)} · ${esc(r.destination === 'Hourly' ? 'within Ibadan, by the hour' : r.route)}: <strong>${range(r)}</strong>${unitOf(r)}`);
+        const exact = shown.some(r => Number(r.max) === Number(r.min) || !r.max);
+        const tail = exact ? 'Sedan prices are exact. Book online and the form shows your total before you pay.' : 'The team confirms the final price when you book.';
+        const books = shown.slice(0, 3).map(r => ({ label: `Book ${r.cls}${r.destination === 'Hourly' ? ' by the hour' : ` to ${r.destination}`}`.replace('to Within Ibadan', 'within Ibadan'), href: link(`book/index.html?service=vehicle-hiring&vehicle=${slugOf(r.cls)}&from=Ibadan&dest=${encodeURIComponent(r.destination)}`) }));
+        return { text: `${lines.join('<br>')}<br><br>${tail}`, actions: [...books, A.page('vehicle-hiring/index.html#prices', 'Full price list')] };
       } }, score: 5 };
     }
     // A vehicle class/model + price words ("sienna price", "mini suv prices") -> that class's price list
@@ -285,8 +289,8 @@
       const data = await fetch(new URL('../data/site-data.json', SCRIPT || location.href)).then(r => r.json());
       vehicles = (data.fleet || []).map(f => ({ name: f.name, type: f.type, price_display: f.price }));
       if (data.company && data.company.bank) BANK = { bank: data.company.bank.name, number: data.company.bank.number, name: data.company.bank.accountName };
-      classes = (data.priceClasses || []).map(c => ({ cls: c.cls, slug: c.slug, models: c.models }));
-      routes = (data.priceClasses || []).flatMap(c => c.routes.map(r => ({ route: r[0], destination: r[1], min: r[2], max: r[3], cls: c.cls })));
+      classes = (data.priceClasses || []).map(c => ({ cls: c.cls, slug: c.slug, models: c.models, unit: c.unit || 'per trip' }));
+      routes = (data.priceClasses || []).flatMap(c => [...c.routes.map(r => ({ route: r[0], destination: r[1], min: r[2], max: r[3], cls: c.cls })), ...(c.hourly ? [{ route: 'Within Ibadan, per hour', destination: 'Hourly', min: c.hourly, max: c.hourly, cls: c.cls }] : [])]);
     } catch (e) { /* keep generic wording */ }
     try {
       if (window.LNK && window.LNK.configured) {

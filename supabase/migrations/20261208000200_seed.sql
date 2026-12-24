@@ -1,6 +1,6 @@
 -- Seed data generated from build/content.mjs
 insert into public.vehicle_categories (slug, name, type_label, filter_group, description, image_url, image_alt, price_display, is_illustrative, sort_order) values
-('sedan','Sedan Cars','Sedan','cars','Toyota Camry, Toyota Avalon, Hyundai Elantra, Hyundai Sonata, Honda Accord, Honda Civic and similar (2012–2015 models).','/assets/img/fleet/economy.jpg','Silver saloon car of the kind used for sedan hire','From ₦65,000',false,10),
+('sedan','Sedan Cars','Sedan','cars','Toyota Camry, Toyota Avalon, Hyundai Elantra, Hyundai Sonata, Honda Accord, Honda Civic and similar (2012–2015 models).','/assets/img/fleet/economy.jpg','Silver saloon car of the kind used for sedan hire','From ₦80,000',false,10),
 ('mini-suv','Mini SUVs','Mini SUV','suv','Toyota RAV4, Toyota Venza, Honda CR-V, Hyundai Tucson, Hyundai Santa Fe and similar.','/assets/img/fleet/rav4.jpg','White Toyota RAV4 compact SUV parked outside a modern glass building','From ₦75,000',false,20),
 ('suv','SUVs','SUV','suv','Toyota Highlander, Toyota Prado, Lexus GX460, Kia Sorento and similar.','/assets/img/fleet/suv.jpg','SUV parked at sunset','From ₦110,000',false,30),
 ('space-bus','Space Bus','Space Bus','family','Toyota Sienna, Honda Odyssey, Kia Carnival and similar: roomy minivans for families and groups.','/assets/img/fleet/family.jpg','White Toyota Sienna minivan driving along a coastal road at sunset','From ₦100,000',false,40),
@@ -35,15 +35,15 @@ where not exists (select 1 from public.gallery_images);
 
 insert into public.route_prices (vehicle_class, route, destination, price_min, price_max, sort_order)
 select * from (values
-('Sedan','Ibadan to Ibadan','Within Ibadan',65000,100000,110),
-('Sedan','Ibadan to Lagos Mainland','Lagos Mainland',120000,150000,120),
-('Sedan','Ibadan to Lagos Island','Lagos Island',140000,180000,130),
-('Sedan','Ibadan to Ilorin','Ilorin',140000,180000,140),
-('Sedan','Ibadan to Ogbomoso','Ogbomoso',110000,150000,150),
-('Sedan','Ibadan to Ilesha','Ilesha',120000,130000,160),
-('Sedan','Ibadan to Akure','Akure',140000,150000,170),
-('Sedan','Ibadan to Ekiti','Ekiti',150000,180000,180),
-('Sedan','Ibadan to Ado-Ekiti','Ado-Ekiti',170000,210000,190),
+('Sedan','Ibadan to Ibadan','Within Ibadan',80000,80000,110),
+('Sedan','Ibadan to Lagos Mainland','Lagos Mainland',120000,120000,120),
+('Sedan','Ibadan to Lagos Island','Lagos Island',150000,150000,130),
+('Sedan','Ibadan to Ilorin','Ilorin',160000,160000,140),
+('Sedan','Ibadan to Ogbomoso / Oyo','Ogbomoso / Oyo',130000,130000,150),
+('Sedan','Ibadan to Ilesa / Osogbo / Ile-Ife','Ilesa / Osogbo / Ile-Ife',120000,120000,160),
+('Sedan','Ibadan to Akure / Ondo','Akure / Ondo',140000,140000,170),
+('Sedan','Ibadan to Ado-Ekiti','Ado-Ekiti',180000,180000,180),
+('Sedan','Within Ibadan, per hour','Hourly',20000,20000,195),
 ('Mini SUV','Ibadan to Ibadan','Within Ibadan',75000,80000,210),
 ('Mini SUV','Ibadan to Lagos Mainland','Lagos Mainland',145000,165000,220),
 ('Mini SUV','Ibadan to Lagos Island','Lagos Island',160000,180000,230),

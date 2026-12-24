@@ -2,7 +2,7 @@
    Mimics the subset of the Supabase client the dashboard uses, with sample data
    kept in this browser only (localStorage). Used ONLY when Supabase is not configured,
    so staff and the client can preview the dashboard. Nothing here reaches the live site. */
-const KEY = 'lnk-admin-demo-v6';
+const KEY = 'lnk-admin-demo-v7';
 const DEMO_RECEIPT = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="520" viewBox="0 0 360 520"><rect width="360" height="520" rx="18" fill="#fff"/><rect width="360" height="90" rx="18" fill="#1DBF73"/><text x="180" y="55" font-family="Arial" font-size="22" fill="#fff" text-anchor="middle" font-weight="bold">Transfer Successful</text><text x="180" y="150" font-family="Arial" font-size="34" fill="#111" text-anchor="middle" font-weight="bold">₦140,000.00</text><g font-family="Arial" font-size="14" fill="#555"><text x="30" y="215">Recipient</text><text x="330" y="215" text-anchor="end" fill="#111">TOKUNBO FLORENCE OLADELE</text><text x="30" y="255">Bank</text><text x="330" y="255" text-anchor="end" fill="#111">OPay</text><text x="30" y="295">Narration</text><text x="330" y="295" text-anchor="end" fill="#111">LNK-DEMO-6PY3A</text><text x="30" y="335">Sender</text><text x="330" y="335" text-anchor="end" fill="#111">SAMPLE CUSTOMER D</text></g><text x="180" y="470" font-family="Arial" font-size="13" fill="#999" text-anchor="middle">DEMO RECEIPT · NOT A REAL PAYMENT</text></svg>');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
 const now = () => new Date().toISOString();
@@ -34,7 +34,7 @@ async function seed() {
     ],
     vehicle_categories: site.fleet.map((f, i) => ({ id: uid(), slug: f.slug, name: f.name, type_label: f.type, filter_group: f.filter, description: f.blurb, image_url: fix(f.image), image_alt: f.alt, is_illustrative: false, model: null, passenger_capacity: null, transmission: null, air_conditioning: null, price_amount: null, price_unit: 'per day', price_display: f.price || null, sort_order: (i + 1) * 10, is_active: true, created_at: now() })),
     gallery_images: site.gallery.map((g, i) => ({ id: uid(), image_url: fix(g.image), storage_path: null, alt_text: g.alt, caption: null, category: g.cat, is_illustrative: false, sort_order: (i + 1) * 10, is_published: true, created_at: now() })),
-    route_prices: (site.priceClasses || []).flatMap((c, ci) => c.routes.map((r, i) => ({ id: uid(), vehicle_class: c.cls, route: r[0], destination: r[1], price_min: r[2], price_max: r[3], sort_order: (ci + 1) * 100 + (i + 1) * 10, is_active: true, created_at: now() }))),
+    route_prices: (site.priceClasses || []).flatMap((c, ci) => [...c.routes.map((r, i) => ({ id: uid(), vehicle_class: c.cls, route: r[0], destination: r[1], price_min: r[2], price_max: r[3], sort_order: (ci + 1) * 100 + (i + 1) * 10, is_active: true, created_at: now() })), ...(c.hourly ? [{ id: uid(), vehicle_class: c.cls, route: 'Within Ibadan, per hour', destination: 'Hourly', price_min: c.hourly, price_max: c.hourly, sort_order: (ci + 1) * 100 + 95, is_active: true, created_at: now() }] : [])]),
     testimonials: [],
     site_content: [],
     payment_transactions: [],

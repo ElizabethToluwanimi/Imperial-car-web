@@ -283,7 +283,7 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   const vBad = await p.textContent('.verify__res');
   await p.fill('[data-verify] [name=code]', 'k7t9vm'); await p.click('[data-verify] button[type=submit]'); await p.waitForSelector('.verify__res.good');
   await p.click('[data-handover]'); await p.waitForTimeout(700);
-  const onHireNow = await p.evaluate(() => JSON.parse(localStorage.getItem('lnk-admin-demo-v6')).bookings.find(b => b.pickup_code === 'K7T9VM').status);
+  const onHireNow = await p.evaluate(() => JSON.parse(localStorage.getItem('lnk-admin-demo-v7')).bookings.find(b => b.pickup_code === 'K7T9VM').status);
   ok('admin (demo): verify pickup code and hand over the car', /Do not hand over/.test(vBad) && onHireNow === 'on_hire', `${vBad.slice(0, 40)} | ${onHireNow}`);
   await p.click('[data-tab="payments"]'); await p.waitForSelector('[data-csv]');
   const money = await p.textContent('.stat--money b');
@@ -325,7 +325,7 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   await p.goto(BASE + '/vehicle-hiring/');
   const vis = () => p.$$eval('[data-price-table]', u => u.filter(x => x.offsetParent).map(x => ({ cls: x.dataset.class, rows: [...x.children].map(li => li.innerText.replace(/\s+/g, ' ')) })));
   const t0 = await vis();
-  ok('price list: Sedan tab shown first with 9 routes', t0.length === 1 && t0[0].cls === 'Sedan' && t0[0].rows.length === 9 && t0[0].rows.some(r => /Lagos Island.*₦140,000 – ₦180,000/.test(r)), JSON.stringify(t0[0] && t0[0].rows[2]));
+  ok('price list: Sedan tab shows exact per-day prices and the hourly rate', t0.length === 1 && t0[0].cls === 'Sedan' && t0[0].rows.length === 9 && t0[0].rows.some(r => /Ibadan to Lagos Island ₦150,000 Book/.test(r)) && t0[0].rows.some(r => /by the hour ₦20,000 \/ hour/.test(r)), JSON.stringify(t0[0] && t0[0].rows[2]));
   await p.click('#pt-mini-suv'); const t1 = await vis();
   ok('price list: Mini SUV tab, single price where min = max', t1.length === 1 && t1[0].cls === 'Mini SUV' && t1[0].rows.some(r => /Akure ₦160,000 Book/.test(r)) && t1[0].rows.some(r => /Lagos Mainland.*₦145,000 – ₦165,000/.test(r)), JSON.stringify(t1[0].rows[6]));
   await p.click('#pt-suv'); const t2 = await vis();
@@ -340,7 +340,7 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   await p.click('.chat-launch'); await p.fill('#lnk-chat-input', 'how much to Ilorin?'); await p.press('#lnk-chat-input', 'Enter');
   await p.waitForFunction(() => document.querySelectorAll('.chat-msg.bot:not(.chat-typing)').length >= 2);
   const ans = await p.$$eval('.chat-msg.bot:not(.chat-typing)', x => x[x.length - 1].innerText);
-  ok('chat answers route price for all classes (Ilorin)', /Ilorin.*Sedan: ₦140,000 – ₦180,000.*Mini SUV: ₦150,000 – ₦160,000.*SUV: ₦200,000 – ₦220,000.*Space Bus: ₦150,000 – ₦200,000/s.test(ans), ans.slice(0, 120));
+  ok('chat answers route price for all classes (Ilorin)', /Sedan · Ibadan to Ilorin: ₦160,000 per day.*Mini SUV · Ibadan to Ilorin: ₦150,000 – ₦160,000.*SUV · Ibadan to Ilorin: ₦200,000 – ₦220,000.*Space Bus · Ibadan to Ilorin: ₦150,000 – ₦200,000/s.test(ans), ans.slice(0, 120));
   // admin demo: edit a route price
   await p.goto(BASE + '/admin/?demo');
   await p.waitForSelector('[data-view="app"]:not([hidden])');
@@ -349,7 +349,7 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   await p.fill('[data-f] [name=price_min]', '70000'); await p.click('[data-f] button[type=submit]');
   await p.waitForTimeout(400);
   const first = await p.$eval('[data-id]', r => r.innerText.replace(/\s+/g, ' '));
-  ok('admin (demo): edit a route price', /₦70,000 – ₦100,000/.test(first), first);
+  ok('admin (demo): edit a route price', /₦70,000 – ₦80,000/.test(first), first);
   await ctx.close();
 }
 
@@ -398,8 +398,10 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   // 6c successful vehicle booking saved to DB
   await p.goto(BASE + '/book/?service=vehicle-hiring&vehicle=sedan');
   await p.fill('[name=full_name]', 'Adaeze QA'); await p.fill('[name=phone]', '0809 555 1234'); await p.fill('[name=email]', 'adaeze.qa@example.com');
-  await p.fill('[name=pickup_location]', 'Alakia, Ibadan'); await p.fill('[name=destination]', 'Lagos Island');
+  await p.fill('[name=pickup_location]', 'Alakia, Ibadan'); await p.selectOption('[name=trip]', 'Lagos Island');
   await p.fill('[name=preferred_date]', iso(3)); await p.fill('[name=preferred_time]', '09:30'); await p.fill('[name=return_date]', iso(6));
+  const formPrice = (await p.textContent('[data-price-out]')).replace(/\s+/g, ' ');
+  ok('booking form shows the exact price: ₦150,000 × 4 days = ₦600,000', /₦600,000/.test(formPrice) && /₦150,000 × 4 days/.test(formPrice), formPrice);
   await p.fill('[name=passengers]', '3'); await p.check('input[name=driver_required][value=Yes]'); await p.check('input[name=response_method][value=WhatsApp]');
   await p.click('form[data-lnk-form] button[type=submit]');
   await p.waitForSelector('.success-panel', { timeout: 8000 });
@@ -407,10 +409,12 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   const row = psql(`select service_type||'|'||vehicle_category||'|'||phone||'|'||return_date||'|'||driver_required||'|'||status from bookings where reference='${ref}'`);
   ok('vehicle booking saved with unique reference + confirmation', /^LNK-\d{6}-[A-Z0-9]{5}$/.test(ref) && row.startsWith('vehicle-hiring|sedan|08095551234|') && row.endsWith('|Yes|new'), `${ref} → ${row}`);
   const panelTxt = (await p.textContent('.success-panel')).replace(/\s+/g, ' ');
-  ok('vehicle booking shows OPay account, reference and route price', /OPay/.test(panelTxt) && /6162208787/.test(panelTxt) && /Tokunbo Florence Oladele/.test(panelTxt) && panelTxt.includes(ref) && /Lagos Island: ₦140,000 – ₦180,000/.test(panelTxt) && /car is booked once we confirm your payment/i.test(panelTxt), panelTxt.slice(panelTxt.indexOf('Next'), panelTxt.indexOf('Next') + 140));
+  ok('payment screen shows OPay account, reference and the exact amount to pay', /OPay/.test(panelTxt) && /6162208787/.test(panelTxt) && /Tokunbo Florence Oladele/.test(panelTxt) && panelTxt.includes(ref) && /Amount to pay ?₦600,000/.test(panelTxt) && /₦150,000 × 4 days · Ibadan to Lagos Island/.test(panelTxt) && /car is booked once we confirm your payment/i.test(panelTxt), panelTxt.slice(panelTxt.indexOf('Next'), panelTxt.indexOf('Next') + 140));
   ok('payment status starts as awaiting payment (bank transfer)', psql(`select payment_status||'|'||payment_method from bookings where reference='${ref}'`) === 'awaiting_payment|bank_transfer');
   ok('no WhatsApp redirect before a receipt is uploaded', (await p.$$('.success-panel a.btn--whatsapp')).length === 0);
-  await p.fill('[data-paid-form] [name=amount]', '140,000'); await p.fill('[data-paid-form] [name=payer]', 'Adaeze Okafor');
+  const prefilled = await p.inputValue('[data-paid-form] [name=amount]');
+  ok('receipt amount is pre-filled with the exact price; notes record the website price', prefilled === '600,000' && /Website price: ₦600,000 \(₦150,000 × 4 days\)/.test(psql(`select notes from bookings where reference='${ref}'`)), prefilled);
+  await p.fill('[data-paid-form] [name=payer]', 'Adaeze Okafor');
   await p.click('[data-paid-form] button[type=submit]'); await p.waitForTimeout(300);
   const noFile = await p.textContent('.paid-status');
   ok('cannot report a payment without uploading a receipt', /choose your payment receipt/i.test(noFile) && psql(`select payment_status from bookings where reference='${ref}'`) === 'awaiting_payment', noFile);
@@ -420,15 +424,15 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   await p.waitForSelector('.paid-done', { timeout: 8000 });
   const paidTxt = await p.textContent('.paid-done');
   const paidRow = psql(`select payment_status||'|'||payer_name||'|'||status||'|'||amount_paid_kobo||'|'||(receipt_path like reference||'/%.png') from bookings where reference='${ref}'`);
-  ok('receipt upload flags payment for staff with amount (never marks paid)', /adaeze.qa@example.com/.test(paidTxt) && paidRow === 'payment_submitted|Adaeze Okafor|new|14000000|true', paidRow);
+  ok('receipt upload flags payment for staff with amount (never marks paid)', /adaeze.qa@example.com/.test(paidTxt) && paidRow === 'payment_submitted|Adaeze Okafor|new|60000000|true', paidRow);
   const waPaid = decodeURIComponent(await p.getAttribute('.paid-done a.btn--whatsapp', 'href'));
   ok('WhatsApp button appears only after upload; reference, no personal data', waPaid.includes(ref) && /uploaded my receipt/.test(waPaid) && !waPaid.includes('0809') && !waPaid.includes('Alakia'));
   // staff confirm (as an admin in the database) -> the customer's booking receipt page works with the pickup code only
   psql(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000ab','qa-admin@x.com') on conflict do nothing; insert into admin_profiles (id, role) values ('00000000-0000-0000-0000-0000000000ab','staff') on conflict do nothing;`);
-  const code = psql(`set role authenticated; select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000ab', false); select (admin_confirm_payment(id, 140000)).pickup_code from bookings where reference='${ref}';`).split('\n').pop();
+  const code = psql(`set role authenticated; select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000ab', false); select (admin_confirm_payment(id, 600000)).pickup_code from bookings where reference='${ref}';`).split('\n').pop();
   await p.goto(`${BASE}/receipt/?ref=${ref}&code=${code}`); await p.waitForSelector('.receipt', { timeout: 8000 });
   const rTxt = (await p.textContent('.receipt')).replace(/\s+/g, ' ');
-  ok('booking receipt page shows pickup code, PAID and amount', /^[A-Z2-9]{6}$/.test(code) && rTxt.includes(code) && rTxt.includes(ref) && /PAID/.test(rTxt) && /₦140,000/.test(rTxt) && /Adaeze/.test(rTxt), rTxt.slice(0, 120));
+  ok('booking receipt page shows pickup code, PAID and amount', /^[A-Z2-9]{6}$/.test(code) && rTxt.includes(code) && rTxt.includes(ref) && /PAID/.test(rTxt) && /₦600,000/.test(rTxt) && /Adaeze/.test(rTxt), rTxt.slice(0, 120));
   await p.goto(`${BASE}/receipt/?ref=${ref}&code=WRONG9`); await p.waitForSelector('[data-receipt-find]:not([hidden])', { timeout: 8000 });
   ok('booking receipt page refuses a wrong pickup code', !(await p.$('.receipt')) && /could not find/i.test(await p.textContent('.receipt-error')));
   await p.goto(BASE + '/book/?service=vehicle-hiring&vehicle=suv');
