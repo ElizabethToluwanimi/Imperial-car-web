@@ -2,8 +2,27 @@
 // Sends each reminder once per booking: pickup day, return tomorrow, 2 hours left, 1 hour left, overdue.
 // Staff also get one email listing newly overdue vehicles.
 // Self-contained, so it can be pasted into Supabase > Edge Functions > Deploy a new function.
-// Secrets: RESEND_API_KEY, NOTIFY_FROM_EMAIL, SITE_URL, ADMIN_NOTIFY_EMAIL (optional), CRON_SECRET
+// Secrets: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS (see below), SITE_URL, ADMIN_NOTIFY_EMAIL (optional), CRON_SECRET
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
+
+// ---- Email: sent from the company's own mailbox (Namecheap Private Email) over SMTP port 465 (SSL) ----
+// Supabase blocks ports 25 and 587 for Edge Functions, so port 465 is used.
+// Secrets (Supabase > Edge Functions > Secrets): SMTP_HOST = mail.privateemail.com, SMTP_PORT = 465,
+//   SMTP_USER = info@lnkimperial.net, SMTP_PASS = that mailbox's password (type it only into Supabase, never share it).
+const emailReady = () => Boolean(Deno.env.get('SMTP_HOST') && Deno.env.get('SMTP_USER') && Deno.env.get('SMTP_PASS'));
+async function sendMail(to: string | string[], subject: string, html: string, replyTo?: string): Promise<boolean> {
+  const user = Deno.env.get('SMTP_USER')!;
+  const list = (Array.isArray(to) ? to : String(to).split(',')).map((x) => x.trim()).filter(Boolean);
+  if (!list.length) return false;
+  const client = new SMTPClient({ connection: { hostname: Deno.env.get('SMTP_HOST')!, port: Number(Deno.env.get('SMTP_PORT') || 465), tls: true, auth: { username: user, password: Deno.env.get('SMTP_PASS')! } } });
+  try {
+    await client.send({ from: `${Deno.env.get('SMTP_FROM_NAME') || 'LNK Imperial Logistics'} <${user}>`, to: list, subject, html, content: 'auto', ...(replyTo && replyTo.toLowerCase() !== user.toLowerCase() ? { replyTo } : {}) });
+    return true;
+  } catch (e) { console.error('Email failed:', e); return false; }
+  finally { try { await client.close(); } catch { /* already closed */ } }
+}
+// ---- end email ----
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const CLASS: Record<string, string> = { 'sedan': 'Sedan', 'mini-suv': 'Mini SUV', 'suv': 'SUV', 'space-bus': 'Space Bus', 'bentley-bentayga': 'Bentley Bentayga', 'foton-bus': 'Foton High-Roof Bus' };
@@ -15,8 +34,7 @@ const when = (d: Date) => lagos(d, { weekday: 'short', day: 'numeric', month: 's
 Deno.serve(async (req) => {
   const secret = Deno.env.get('CRON_SECRET');
   if (secret && req.headers.get('x-cron-secret') !== secret && req.headers.get('Authorization') !== `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`) return new Response('Forbidden', { status: 403 });
-  const key = Deno.env.get('RESEND_API_KEY'), from = Deno.env.get('NOTIFY_FROM_EMAIL');
-  if (!key || !from) return new Response('Email not configured — skipped', { status: 200 });
+  if (!emailReady()) return new Response('Email not configured — skipped', { status: 200 });
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   const site = (Deno.env.get('SITE_URL') || '').replace(/\/+$/, '');
   const { data: st } = await db.from('website_settings').select('key,value').eq('is_public', true);
@@ -30,8 +48,7 @@ Deno.serve(async (req) => {
       <div style="background:#071A35;padding:20px 26px;color:#fff"><strong>LNK</strong> <span style="color:#D4AF37;font-style:italic">Imperial</span> <span style="font-size:11px;letter-spacing:2px;color:#C9D2E3">LOGISTICS LTD</span></div>
       <div style="padding:24px 26px"><h1 style="font-size:21px;color:#071A35;margin:0 0 10px">${esc(title)}</h1>${body}</div>
       <div style="background:#F7F8FA;padding:14px 26px;font-size:12px;color:#5A6477">LNK Imperial Logistics Ltd · ${esc(s.address || 'Ibadan')}<br>${esc(s.phone_primary || '07075127282')} · ${esc(s.phone_secondary || '09114741712')}</div></div></div>`;
-    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: Array.isArray(to) ? to : [to], subject, html, ...(s.email ? { reply_to: s.email } : {}) }) });
-    return r.ok;
+    return await sendMail(to, subject, html, s.email || undefined);
   };
   const track = (b: any) => site ? `<p style="margin:18px 0"><a href="${site}/track/?ref=${encodeURIComponent(b.reference)}" style="background:#D4AF37;color:#071A35;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:bold">Track your booking</a></p>` : '';
   const car = (b: any) => `${CLASS[b.vehicle_category] ?? b.vehicle_category}${b.assigned_vehicle ? ` (${b.assigned_vehicle})` : ''}`;

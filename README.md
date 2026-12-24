@@ -100,8 +100,9 @@ Customers cannot mark their own booking as paid, see other people's receipts, or
 **Database update (16 Dec 2026):** if your Supabase project was set up before this date, run `supabase/migrations/20261216000100_payment_receipts.sql` once in the SQL Editor. New projects get it inside `setup-all.sql`.
 
 **Set up emails (needed for the customer emails and staff alerts):**
-1. Create a free Resend account (https://resend.com) and verify the sending domain (e.g. lnkimperial.net).
-2. `supabase secrets set NOTIFY_WEBHOOK_SECRET=... RESEND_API_KEY=... NOTIFY_FROM_EMAIL="LNK Imperial Logistics <bookings@lnkimperial.net>" ADMIN_NOTIFY_EMAIL=...`
+1. Emails are sent from the company's own mailbox (Namecheap Private Email, info@lnkimperial.net) over SMTP **port 465 (SSL)**. Supabase Edge Functions cannot use ports 25 or 587, so keep 465.
+2. In Supabase → Edge Functions → Secrets, add: `SMTP_HOST` = `mail.privateemail.com`, `SMTP_PORT` = `465`, `SMTP_USER` = `info@lnkimperial.net`, `SMTP_PASS` = that mailbox's password (type it only here), `ADMIN_NOTIFY_EMAIL` = where staff alerts go, `NOTIFY_WEBHOOK_SECRET` and `CRON_SECRET` = any long random text. Optional: `SMTP_FROM_NAME` (default "LNK Imperial Logistics").
+   In Namecheap, make sure the domain's SPF record includes `include:spf.privateemail.com` and DKIM is turned on (Private Email → Domain settings), so the emails don't land in spam.
 3. Deploy the Edge Functions `notify-new-request`, `send-booking-receipt` and `send-reminders` (Supabase dashboard → Edge Functions → Deploy a new function → paste the file, or `supabase functions deploy notify-new-request send-booking-receipt`). Also set the secret `SITE_URL` (your live address) so the receipt link in the email works.
 4. **Database → Webhooks:** add two webhooks (INSERT **and UPDATE** on `bookings`, INSERT on `contact_enquiries`) → Supabase Edge Function `notify-new-request`, with the HTTP header `x-webhook-secret: <same secret>`.
 

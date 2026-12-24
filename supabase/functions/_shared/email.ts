@@ -1,18 +1,5 @@
-// Customer emails for LNK Imperial Logistics (sent through Resend: https://resend.com)
-// Needs the secrets RESEND_API_KEY and NOTIFY_FROM_EMAIL (e.g. "LNK Imperial Logistics <bookings@lnkimperial.net>",
-// on a domain verified in Resend).
+// Shared email template helpers (the deployed functions carry their own copies and send over SMTP).
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-
-export const emailConfigured = () => Boolean(Deno.env.get('RESEND_API_KEY') && Deno.env.get('NOTIFY_FROM_EMAIL'));
-
-export async function sendEmail(to: string | string[], subject: string, html: string, replyTo?: string) {
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${Deno.env.get('RESEND_API_KEY')}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: Deno.env.get('NOTIFY_FROM_EMAIL'), to: Array.isArray(to) ? to : [to], subject, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
-  });
-  if (!res.ok) throw new Error(`Email failed: ${await res.text()}`);
-}
 
 const ngn = (kobo: number | null) => kobo ? `₦${(kobo / 100).toLocaleString('en-NG')}` : '';
 const row = (k: string, v: unknown) => v ? `<tr><td style="padding:6px 16px 6px 0;color:#5A6477">${esc(k)}</td><td style="padding:6px 0"><strong>${esc(v)}</strong></td></tr>` : '';

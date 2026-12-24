@@ -1,8 +1,27 @@
 // LNK Imperial Logistics: email the customer their booking receipt (pickup voucher).
 // Called from Admin after staff confirm a payment. Only signed-in admins can call it.
 // Self-contained (no shared files), so it can be pasted into Supabase > Edge Functions > Deploy a new function.
-// Secrets: RESEND_API_KEY, NOTIFY_FROM_EMAIL (e.g. "LNK Imperial Logistics <bookings@lnkimperial.net>"), SITE_URL (e.g. https://lnkimperial.net)
+// Secrets: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS (see below), SITE_URL (e.g. https://lnkimperial.net)
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
+
+// ---- Email: sent from the company's own mailbox (Namecheap Private Email) over SMTP port 465 (SSL) ----
+// Supabase blocks ports 25 and 587 for Edge Functions, so port 465 is used.
+// Secrets (Supabase > Edge Functions > Secrets): SMTP_HOST = mail.privateemail.com, SMTP_PORT = 465,
+//   SMTP_USER = info@lnkimperial.net, SMTP_PASS = that mailbox's password (type it only into Supabase, never share it).
+const emailReady = () => Boolean(Deno.env.get('SMTP_HOST') && Deno.env.get('SMTP_USER') && Deno.env.get('SMTP_PASS'));
+async function sendMail(to: string | string[], subject: string, html: string, replyTo?: string): Promise<boolean> {
+  const user = Deno.env.get('SMTP_USER')!;
+  const list = (Array.isArray(to) ? to : String(to).split(',')).map((x) => x.trim()).filter(Boolean);
+  if (!list.length) return false;
+  const client = new SMTPClient({ connection: { hostname: Deno.env.get('SMTP_HOST')!, port: Number(Deno.env.get('SMTP_PORT') || 465), tls: true, auth: { username: user, password: Deno.env.get('SMTP_PASS')! } } });
+  try {
+    await client.send({ from: `${Deno.env.get('SMTP_FROM_NAME') || 'LNK Imperial Logistics'} <${user}>`, to: list, subject, html, content: 'auto', ...(replyTo && replyTo.toLowerCase() !== user.toLowerCase() ? { replyTo } : {}) });
+    return true;
+  } catch (e) { console.error('Email failed:', e); return false; }
+  finally { try { await client.close(); } catch { /* already closed */ } }
+}
+// ---- end email ----
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -23,8 +42,7 @@ Deno.serve(async (req) => {
   if (!b) return json({ error: 'Booking not found' }, 404);
   if (b.payment_status !== 'paid' || !b.pickup_code) return json({ error: 'Confirm the payment first.' }, 409);
   if (!b.email) return json({ ok: true, emailSent: false, reason: 'This booking has no email address. Send the receipt on WhatsApp.' });
-  const key = Deno.env.get('RESEND_API_KEY'), from = Deno.env.get('NOTIFY_FROM_EMAIL');
-  if (!key || !from) return json({ ok: true, emailSent: false, reason: 'Email is not set up yet. Send the receipt on WhatsApp.' });
+  if (!emailReady()) return json({ ok: true, emailSent: false, reason: 'Email is not set up yet. Send the receipt on WhatsApp.' });
 
   const { data: st } = await db.from('website_settings').select('key,value').eq('is_public', true);
   const s = Object.fromEntries((st ?? []).map((r: { key: string; value: string }) => [r.key, r.value]));
@@ -50,11 +68,8 @@ Deno.serve(async (req) => {
     </div>
     <div style="background:#F7F8FA;padding:16px 26px;font-size:12px;color:#5A6477">LNK Imperial Logistics Ltd · ${esc(s.address || 'Ibadan, Oyo State')}<br>${esc(s.phone_primary || '07075127282')} · ${esc(s.phone_secondary || '09114741712')}${s.email ? ` · ${esc(s.email)}` : ''}</div>
   </div></div>`;
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: [b.email], subject: `Booking receipt ${b.reference}: your car is booked`, html, ...(s.email ? { reply_to: s.email } : {}) }),
-  });
-  if (!res.ok) { console.error(await res.text()); return json({ ok: true, emailSent: false, reason: 'The email could not be sent. Send the receipt on WhatsApp.' }); }
+  const ok = await sendMail(b.email, `Booking receipt ${b.reference}: your car is booked`, html, s.email || undefined);
+  if (!ok) { return json({ ok: true, emailSent: false, reason: 'The email could not be sent. Send the receipt on WhatsApp.' }); }
   await db.from('bookings').update({ confirmation_email_sent_at: new Date().toISOString() }).eq('id', b.id);
   return json({ ok: true, emailSent: true });
 });
