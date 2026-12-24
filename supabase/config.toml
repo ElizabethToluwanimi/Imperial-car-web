@@ -18,3 +18,6 @@ verify_jwt = true    # called with the public anon key from the website
 
 [functions.send-booking-receipt]
 verify_jwt = true    # staff call it while signed in; the function also checks is_admin()
+
+[functions.send-reminders]
+verify_jwt = false   # called by the scheduler; protected by the CRON_SECRET header instead

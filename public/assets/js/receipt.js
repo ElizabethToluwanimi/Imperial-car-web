@@ -61,7 +61,7 @@
       ${r.status === 'completed' ? '<div class="receipt__done">This hire has been completed.</div>' : ''}
       <footer class="receipt__foot">Issued ${day((r.issued_at || '').slice(0, 10))} · Thank you for choosing LNK Imperial Logistics.</footer>
     </article>
-    <div class="receipt-actions"><button class="btn btn--navy" type="button" onclick="window.print()">Print or save as PDF</button></div>`;
+    <div class="receipt-actions"><button class="btn btn--navy" type="button" onclick="window.print()">Print or save as PDF</button> <a class="btn btn--outline" href="${(window.LNKpageUrl ? window.LNKpageUrl('track/') : '/track/')}?ref=${encodeURIComponent(r.reference)}">Track this booking</a></div>`;
   }
   load();
 })();

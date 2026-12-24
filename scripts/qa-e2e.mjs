@@ -17,11 +17,11 @@ async function backend(route) {
   const url = new URL(req.url());
   if (url.pathname.startsWith('/rest/v1/rpc/')) {
     const fn = url.pathname.split('/').pop();
-    if (!['submit_booking', 'submit_contact_enquiry', 'report_bank_transfer', 'get_booking_receipt'].includes(fn)) return route.fulfill({ status: 404, body: '{}' });
+    if (!['submit_booking', 'submit_contact_enquiry', 'report_bank_transfer', 'get_booking_receipt', 'track_booking'].includes(fn)) return route.fulfill({ status: 404, body: '{}' });
     const body = JSON.parse(req.postData());
     const b64v = v => `convert_from(decode('${Buffer.from(String(v)).toString('base64')}','base64'),'UTF8')`;
     const args = fn === 'report_bank_transfer' ? `${b64v(body.p_reference)}, ${b64v(body.p_phone)}, ${b64v(body.p_payer_name)}, ${b64v(body.p_receipt_path)}, ${body.p_amount_naira == null ? 'null' : Number(body.p_amount_naira)}`
-      : fn === 'get_booking_receipt' ? `${b64v(body.p_reference)}, ${b64v(body.p_code)}` : `${b64v(JSON.stringify(body.payload))}::jsonb`;
+      : fn === 'get_booking_receipt' ? `${b64v(body.p_reference)}, ${b64v(body.p_code)}` : fn === 'track_booking' ? `${b64v(body.p_reference)}, ${b64v(body.p_phone)}` : `${b64v(JSON.stringify(body.payload))}::jsonb`;
     try {
       const out = psql(`set role anon; select public.${fn}(${args});`);
       return route.fulfill({ status: 200, contentType: 'application/json', body: out.split('\n').pop() });
@@ -43,7 +43,7 @@ async function backend(route) {
 const configured = readFileSync('/home/claude/lnk/public/assets/js/config.js', 'utf8')
   .replace(/supabaseUrl: '[^']*'/, `supabaseUrl: '${FAKE_SB}'`).replace(/supabaseAnonKey: '[^']*'/, "supabaseAnonKey: 'anon-test-key'");
 
-psql("delete from bookings where full_name ilike '%QA%' or full_name ilike 'Adaeze%' or full_name ilike 'NoEmail%'; delete from contact_enquiries where full_name ilike '%QA%';");
+psql("delete from bookings where full_name ilike '%QA%' or full_name ilike 'Adaeze%' or full_name ilike 'NoEmail%' or full_name ilike 'Hourly%'; delete from contact_enquiries where full_name ilike '%QA%';");
 const browser = await chromium.launch();
 const ctxOpts = { viewport: { width: 1366, height: 900 } };
 const pages = ['/', '/about/', '/services/', '/fleet/', '/freight-logistics/', '/vehicle-hiring/', '/car-detailing/', '/supply-chain/', '/gallery/', '/contact/', '/book/', '/privacy-policy/', '/terms/'];
@@ -283,7 +283,7 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   const vBad = await p.textContent('.verify__res');
   await p.fill('[data-verify] [name=code]', 'k7t9vm'); await p.click('[data-verify] button[type=submit]'); await p.waitForSelector('.verify__res.good');
   await p.click('[data-handover]'); await p.waitForTimeout(700);
-  const onHireNow = await p.evaluate(() => JSON.parse(localStorage.getItem('lnk-admin-demo-v7')).bookings.find(b => b.pickup_code === 'K7T9VM').status);
+  const onHireNow = await p.evaluate(() => JSON.parse(localStorage.getItem('lnk-admin-demo-v8')).bookings.find(b => b.pickup_code === 'K7T9VM').status);
   ok('admin (demo): verify pickup code and hand over the car', /Do not hand over/.test(vBad) && onHireNow === 'on_hire', `${vBad.slice(0, 40)} | ${onHireNow}`);
   await p.click('[data-tab="payments"]'); await p.waitForSelector('[data-csv]');
   const money = await p.textContent('.stat--money b');
@@ -435,6 +435,30 @@ for (const [w, h, label] of [[360, 740, 'small Android'], [390, 844, 'iPhone'], 
   ok('booking receipt page shows pickup code, PAID and amount', /^[A-Z2-9]{6}$/.test(code) && rTxt.includes(code) && rTxt.includes(ref) && /PAID/.test(rTxt) && /₦600,000/.test(rTxt) && /Adaeze/.test(rTxt), rTxt.slice(0, 120));
   await p.goto(`${BASE}/receipt/?ref=${ref}&code=WRONG9`); await p.waitForSelector('[data-receipt-find]:not([hidden])', { timeout: 8000 });
   ok('booking receipt page refuses a wrong pickup code', !(await p.$('.receipt')) && /could not find/i.test(await p.textContent('.receipt-error')));
+  // Track my booking: status + countdowns
+  await p.goto(`${BASE}/track/?ref=${ref}`); await p.fill('[data-track-form] [name=phone]', '0809 555 1234'); await p.click('[data-track-form] button[type=submit]');
+  await p.waitForSelector('.track-card', { timeout: 8000 });
+  const tk1 = (await p.textContent('.track-card')).replace(/\s+/g, ' ');
+  ok('track page: confirmed booking shows pickup countdown and receipt link', /Pickup in/.test(tk1) && /Payment confirmed/.test(tk1) && !!(await p.$('.track-actions a[href*="receipt"]')) && /₦600,000/.test(tk1), tk1.slice(0, 140));
+  psql(`update bookings set status='on_hire', return_time='19:30' where reference='${ref}'`);
+  await p.click('[data-track-form] button[type=submit]'); await p.waitForTimeout(1200);
+  const tk2 = (await p.textContent('[data-clock]')).replace(/\s+/g, ' ');
+  ok('track page: on hire shows "Return in" countdown to the due-back time', /Return in/.test(tk2) && /Due back/.test(tk2) && psql(`select to_char(due_back_at at time zone 'Africa/Lagos','HH24:MI') from bookings where reference='${ref}'`) === '19:30', tk2);
+  psql(`update bookings set due_back_at = now() - interval '90 minutes' where reference='${ref}'; update website_settings set value='5000' where key='late_fee_per_hour'`);
+  await p.click('[data-track-form] button[type=submit]'); await p.waitForTimeout(1200);
+  const tk3 = (await p.textContent('[data-clock]')).replace(/\s+/g, ' ');
+  ok('track page: overdue shows time over and the late fee so far', /Overdue by/.test(tk3) && /₦10,000/.test(tk3), tk3);
+  psql(`update website_settings set value='' where key='late_fee_per_hour'`);
+  await p.fill('[data-track-form] [name=phone]', '08030000000'); await p.click('[data-track-form] button[type=submit]'); await p.waitForTimeout(1000);
+  ok('track page: wrong phone number shows nothing', /could not find/i.test(await p.textContent('.track-msg')) && !(await p.$('.track-card')));
+  // hourly hire saves the hours (the clock starts at handover)
+  await p.goto(BASE + '/book/?service=vehicle-hiring&vehicle=sedan&dest=Hourly');
+  await p.fill('[name=full_name]', 'Hourly QA'); await p.fill('[name=phone]', '0809 555 1288'); await p.fill('[name=email]', 'hourly.qa@example.com'); await p.fill('[name=pickup_location]', 'Bodija');
+  await p.fill('[name=preferred_date]', iso(2)); await p.fill('[name=hire_hours]', '3'); await p.waitForTimeout(200);
+  const hp = (await p.textContent('[data-price-out]')).replace(/\s+/g, ' ');
+  await p.click('form[data-lnk-form] button[type=submit]'); await p.waitForSelector('.pay-total', { timeout: 8000 });
+  const hrow = psql(`select hire_hours||'|'||(return_date = preferred_date) from bookings where full_name='Hourly QA'`);
+  ok('hourly hire: ₦20,000 × 3 hours = ₦60,000, saves 3 hours, return date = pickup date', /₦60,000/.test(hp) && hrow === '3|true', `${hp} | ${hrow}`);
   await p.goto(BASE + '/book/?service=vehicle-hiring&vehicle=suv');
   await p.fill('[name=full_name]', 'NoEmail QA'); await p.fill('[name=phone]', '0809 555 1239'); await p.fill('[name=pickup_location]', 'Ibadan');
   await p.fill('[name=preferred_date]', iso(3)); await p.fill('[name=return_date]', iso(4));

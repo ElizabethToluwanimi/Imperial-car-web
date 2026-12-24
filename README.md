@@ -91,12 +91,18 @@ The build has no dependencies.
 
 Customers cannot mark their own booking as paid, see other people's receipts, or open a receipt without the pickup code. Bank details can be changed in **Admin → Settings**.
 
+**Track my booking (`/track/`):** customers enter their booking reference and phone number to see their status (Booked → Payment → Ready for pickup → On hire → Returned), a live countdown (time to pickup, time left before return, or how long overdue plus the late fee so far), their receipt, and — if they have not paid yet — the bank details and receipt upload. The booking form asks for a **return time** (default 6:00 pm, editable in Admin → Settings `default_return_time`); for hourly hire the clock starts when staff tap **Hand over car**. Set `late_fee_per_hour` in Admin → Settings to show a late fee.
+
+**Reminder emails (Edge Function `send-reminders`):** pickup day, return tomorrow, 2 hours left, 1 hour left and overdue (each sent once per booking), plus one staff email when vehicles become overdue. Needs emails set up (below) and a schedule: Supabase → Integrations → **Cron** → new job every 15 minutes (`*/15 * * * *`) that calls the Edge Function `send-reminders` with the header `x-cron-secret: <your CRON_SECRET>`.
+
+**Database update (24 Dec 2026):** run `supabase/migrations/20261224000200_tracking_reminders.sql` once if your project was set up before this date.
+
 **Database update (16 Dec 2026):** if your Supabase project was set up before this date, run `supabase/migrations/20261216000100_payment_receipts.sql` once in the SQL Editor. New projects get it inside `setup-all.sql`.
 
 **Set up emails (needed for the customer emails and staff alerts):**
 1. Create a free Resend account (https://resend.com) and verify the sending domain (e.g. lnkimperial.net).
 2. `supabase secrets set NOTIFY_WEBHOOK_SECRET=... RESEND_API_KEY=... NOTIFY_FROM_EMAIL="LNK Imperial Logistics <bookings@lnkimperial.net>" ADMIN_NOTIFY_EMAIL=...`
-3. Deploy the Edge Functions `notify-new-request` and `send-booking-receipt` (Supabase dashboard → Edge Functions → Deploy a new function → paste the file, or `supabase functions deploy notify-new-request send-booking-receipt`). Also set the secret `SITE_URL` (your live address) so the receipt link in the email works.
+3. Deploy the Edge Functions `notify-new-request`, `send-booking-receipt` and `send-reminders` (Supabase dashboard → Edge Functions → Deploy a new function → paste the file, or `supabase functions deploy notify-new-request send-booking-receipt`). Also set the secret `SITE_URL` (your live address) so the receipt link in the email works.
 4. **Database → Webhooks:** add two webhooks (INSERT **and UPDATE** on `bookings`, INSERT on `contact_enquiries`) → Supabase Edge Function `notify-new-request`, with the HTTP header `x-webhook-secret: <same secret>`.
 
 Without email set up, bookings are still saved and payments can still be confirmed in the dashboard. The admin then says the email was not sent, so staff can tell the customer by phone or WhatsApp.

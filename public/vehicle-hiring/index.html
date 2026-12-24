@@ -277,6 +277,7 @@
 <div class="field" data-req="vehicle-hiring freight-logistics car-detailing supply-chain"><label for="bk2-preferred_date"><span data-label-date>Preferred service date</span> <span class="req" aria-hidden="true">*</span></label><input id="bk2-preferred_date" name="preferred_date" type="date" placeholder="" ><div class="error" role="alert"></div></div>
 <div class="field cond" data-for="vehicle-hiring freight-logistics car-detailing"><label for="bk2-preferred_time">Preferred time <span class="opt">(optional)</span></label><input id="bk2-preferred_time" name="preferred_time" type="time" placeholder="" ><div class="error" role="alert"></div></div>
 <div class="field cond" data-for="vehicle-hiring" data-req="vehicle-hiring"><label for="bk2-return_date">Return date <span class="req" aria-hidden="true">*</span></label><input id="bk2-return_date" name="return_date" type="date" placeholder="" ><div class="hint">Must be on or after the pickup date</div><div class="error" role="alert"></div></div>
+<div class="field cond" data-for="vehicle-hiring"><label for="bk2-return_time">Return time <span class="opt">(optional)</span></label><input id="bk2-return_time" name="return_time" type="time" placeholder="" ><div class="hint">When you will bring the car back (default 6:00 pm)</div><div class="error" role="alert"></div></div>
 <div class="field cond" data-for="vehicle-hiring"><label for="bk2-passengers">Number of passengers <span class="opt">(optional)</span></label><input id="bk2-passengers" name="passengers" type="number" placeholder="" min="1" max="60" inputmode="numeric"><div class="error" role="alert"></div></div>
 <div class="field cond full" data-for="vehicle-hiring"><label id="bk2-driver_required-l">Do you need a driver?</label><div class="radio-row" role="radiogroup" aria-labelledby="bk2-driver_required-l"><label><input type="radio" name="driver_required" value="Yes" checked> Yes</label><label><input type="radio" name="driver_required" value="No"> No</label><label><input type="radio" name="driver_required" value="Not sure"> Not sure</label></div></div>
 <div class="field full"><label for="bk2-notes">Additional instructions <span class="opt">(optional)</span></label><textarea id="bk2-notes" name="notes" placeholder="Anything else we should know" maxlength="2000" ></textarea><div class="error" role="alert"></div></div>
@@ -305,7 +306,7 @@
       <h4>Quick links</h4>
       <ul>
         <li><a href="/">Home</a></li><li><a href="/about/">About Us</a></li><li><a href="/fleet/">Our Fleet</a></li>
-        <li><a href="/gallery/">Gallery</a></li><li><a href="/contact/">Contact Us</a></li><li><a href="/book/">Book a Service</a></li>
+        <li><a href="/gallery/">Gallery</a></li><li><a href="/contact/">Contact Us</a></li><li><a href="/book/">Book a Service</a></li><li><a href="/track/">Track my booking</a></li>
       </ul>
     </div>
     <div>

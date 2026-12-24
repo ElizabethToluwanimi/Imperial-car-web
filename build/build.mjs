@@ -69,7 +69,7 @@ function footer() {
       <h4>Quick links</h4>
       <ul>
         <li><a href="/">Home</a></li><li><a href="/about/">About Us</a></li><li><a href="/fleet/">Our Fleet</a></li>
-        <li><a href="/gallery/">Gallery</a></li><li><a href="/contact/">Contact Us</a></li><li><a href="/book/">Book a Service</a></li>
+        <li><a href="/gallery/">Gallery</a></li><li><a href="/contact/">Contact Us</a></li><li><a href="/book/">Book a Service</a></li><li><a href="/track/">Track my booking</a></li>
       </ul>
     </div>
     <div>
@@ -119,7 +119,7 @@ function layout({ path, title, description, body, transparent = false, schema = 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${esc(title)}</title>${path === '/receipt/' ? '\n<meta name="robots" content="noindex, nofollow">' : ''}
+<title>${esc(title)}</title>${['/receipt/', '/track/'].includes(path) ? '\n<meta name="robots" content="noindex, nofollow">' : ''}
 <meta name="description" content="${esc(description)}">
 ${canonical ? `<link rel="canonical" href="${canonical}">` : ''}
 <meta name="theme-color" content="#071A35">
@@ -243,6 +243,7 @@ function bookingForm({ service = '', title = 'Request a service', intro = '', an
     field({ name: 'preferred_date', label: '<span data-label-date>Preferred service date</span>', type: 'date', req: 'vehicle-hiring freight-logistics car-detailing supply-chain' }),
     field({ name: 'preferred_time', label: 'Preferred time', type: 'time', forS: 'vehicle-hiring freight-logistics car-detailing', optional: true }),
     field({ name: 'return_date', label: 'Return date', type: 'date', forS: 'vehicle-hiring', req: 'vehicle-hiring', hint: 'Must be on or after the pickup date' }),
+    field({ name: 'return_time', label: 'Return time', type: 'time', forS: 'vehicle-hiring', optional: true, hint: 'When you will bring the car back (default 6:00 pm)' }),
     field({ name: 'passengers', label: 'Number of passengers', type: 'number', forS: 'vehicle-hiring', optional: true, attrs: 'min="1" max="60" inputmode="numeric"' }),
     field({ name: 'driver_required', label: 'Do you need a driver?', type: 'radio', forS: 'vehicle-hiring', options: ['Yes', 'No', 'Not sure'], full: true }),
     field({ name: 'notes', label: 'Additional instructions', type: 'textarea', full: true, optional: true, placeholder: 'Anything else we should know' }),
@@ -951,6 +952,29 @@ pages['/book/'] = () => layout({
 </section>`,
 });
 
+// TRACK MY BOOKING ------------------------------------------------------
+pages['/track/'] = () => layout({
+  path: '/track/',
+  title: 'Track my booking | LNK Imperial Logistics Ltd',
+  description: 'Check the status of your LNK Imperial Logistics booking.',
+  body: `<section class="section track-page"><div class="container">
+  <div class="track-wrap">
+    <span class="eyebrow">Track my booking</span>
+    <h1>Where's my booking?</h1>
+    <p class="lead">Enter your booking reference and the phone number you booked with to see your status, pickup and return times, and your receipt.</p>
+    <form class="track-form" data-track-form novalidate>
+      <div class="paid-grid"><div><label for="tr-ref">Booking reference</label><input id="tr-ref" name="ref" placeholder="LNK-…" autocomplete="off" required></div>
+      <div><label for="tr-phone">Phone number</label><input id="tr-phone" name="phone" type="tel" inputmode="tel" placeholder="e.g. 0803 123 4567" autocomplete="tel" required></div></div>
+      <button class="btn btn--navy" type="submit">Track booking</button>
+      <div class="track-msg" role="status" aria-live="polite"></div>
+    </form>
+    <div data-track-out></div>
+  </div>
+  ${payData()}
+</div></section>
+<script src="/assets/js/track.js" defer></script>`,
+});
+
 // BOOKING RECEIPT (pickup voucher) ---------------------------------------
 // Opened from the confirmation email / WhatsApp link: /receipt/?ref=LNK-...&code=ABC123
 pages['/receipt/'] = () => layout({
@@ -1033,8 +1057,8 @@ mkdirSync(join(ROOT, 'assets', 'data'), { recursive: true });
 writeFileSync(join(ROOT, 'assets', 'data', 'content-defaults.json'), JSON.stringify(contentDefaults, null, 2));
 writeFileSync(join(ROOT, 'assets', 'data', 'site-data.json'), JSON.stringify({ fleet: fleet.map(f => ({ ...f, image: fleetImage(f) })), gallery: gallery.map(g => ({ ...g, image: px(g.id, 1200) })), services: services.map(({ slug, title, short }) => ({ slug, title, short })), priceClasses, company: { bank: company.bank } }, null, 2));
 
-const routes = Object.keys(pages).filter(p => !p.endsWith('.html') && p !== '/receipt/');
-writeFileSync(join(ROOT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /receipt/\n${SITE_URL ? `\nSitemap: ${SITE_URL}/sitemap.xml\n` : ''}`);
+const routes = Object.keys(pages).filter(p => !p.endsWith('.html') && p !== '/receipt/' && p !== '/track/');
+writeFileSync(join(ROOT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /receipt/\nDisallow: /track/\n${SITE_URL ? `\nSitemap: ${SITE_URL}/sitemap.xml\n` : ''}`);
 if (SITE_URL) {
   const today = new Date().toISOString().slice(0, 10);
   writeFileSync(join(ROOT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes.map(r => `  <url><loc>${SITE_URL}${r}</loc><lastmod>${today}</lastmod><priority>${r === '/' ? '1.0' : r.includes('privacy') || r.includes('terms') ? '0.3' : '0.8'}</priority></url>`).join('\n')}\n</urlset>\n`);

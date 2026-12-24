@@ -1220,3 +1220,39 @@ body.has-chat .wa-float { bottom: 92px; }
 .fleet-card__foot .price-note { display: block; font-size: .72rem; color: #5A6477; font-weight: 600; margin-top: 2px; }
 .price-rows li.is-hourly { background: #FFF8E6; }
 .price-rows li.is-hourly small { font-size: .75em; color: #5A6477; }
+
+/* ===== Track my booking ===== */
+.track-page { padding-top: calc(var(--header-h) + 40px); background: #F1F3F7; min-height: 75vh; }
+.track-wrap { max-width: 760px; margin: 0 auto; }
+.track-wrap h1 { font-family: var(--font-display); color: var(--navy-900); font-size: clamp(1.9rem, 4vw, 2.6rem); margin: 6px 0 8px; }
+.track-form { background: #fff; border-radius: 18px; padding: 20px; margin: 18px 0 22px; box-shadow: 0 20px 40px -30px rgba(7,26,53,.35); }
+.track-form .paid-grid label { color: #172033; }
+.track-form .paid-grid input { background: #fff; color: #172033; border-color: #D5DAE3; }
+.track-msg { margin-top: 10px; font-size: .92rem; }
+.track-msg.err { color: #A12626; }
+.track-card { background: #fff; border-radius: 20px; padding: clamp(18px, 3.5vw, 30px); box-shadow: 0 30px 60px -36px rgba(7,26,53,.45); border-top: 6px solid var(--gold); color: #172033; }
+.track-card__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.track-card__head div { display: grid; }
+.track-card__head div span { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: #5A6477; font-weight: 700; }
+.track-card__head strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.2rem; color: var(--navy-900); }
+.track-status { padding: 6px 12px; border-radius: 99px; font-weight: 800; font-size: .8rem; text-transform: capitalize; background: #F1F2F5; color: #5A6477; }
+.track-status.s-confirmed { background: #E3F6EC; color: #127A4B; } .track-status.s-on_hire { background: #E4ECFF; color: #1F3F9A; } .track-status.s-completed { background: #EEF0F3; color: #172033; } .track-status.s-cancelled { background: #FDE7E7; color: #A12626; }
+.track-steps { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; counter-reset: s; }
+.track-steps li { position: relative; display: grid; justify-items: center; text-align: center; gap: 6px; font-size: .76rem; color: #8A93A5; }
+.track-steps li i { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #D5DAE3; background: #fff; display: grid; place-items: center; font-style: normal; z-index: 1; }
+.track-steps li::before { content: ""; position: absolute; top: 12px; right: 50%; width: 100%; height: 2px; background: #D5DAE3; }
+.track-steps li:first-child::before { display: none; }
+.track-steps li.done { color: #172033; } .track-steps li.done i { background: #127A4B; border-color: #127A4B; } .track-steps li.done i::after { content: "✓"; color: #fff; font-size: .8rem; font-weight: 800; }
+.track-steps li.done::before { background: #127A4B; }
+.track-steps li.now { color: var(--navy-900); font-weight: 800; } .track-steps li.now i { border-color: var(--gold); box-shadow: 0 0 0 4px rgba(212,175,55,.25); }
+.track-clock { display: grid; gap: 2px; background: var(--navy-900); color: #fff; border-radius: 16px; padding: 16px 20px; margin-bottom: 16px; }
+.track-clock span { font-size: .74rem; letter-spacing: .1em; text-transform: uppercase; color: #C9D2E3; font-weight: 700; }
+.track-clock strong { font-size: clamp(1.9rem, 6vw, 2.6rem); color: var(--gold-soft); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.track-clock strong.warn { color: #FFB347; } .track-clock strong.bad { color: #FF7A7A; }
+.track-clock small { color: #C9D2E3; font-size: .86rem; } .track-clock small b { color: #fff; }
+.track-rows { margin: 0 0 14px; }
+.track-rows div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px dashed #E3E6EC; }
+.track-rows dt { color: #5A6477; font-size: .88rem; } .track-rows dd { margin: 0; font-weight: 600; }
+.track-banner { background: #F3F6FF; border-radius: 12px; padding: 12px 14px; font-size: .92rem; margin: 6px 0 14px; } .track-banner.bad { background: #FDE7E7; color: #A12626; }
+.track-actions { margin-top: 14px; }
+@media (max-width: 560px) { .track-steps { grid-template-columns: repeat(5, 1fr); font-size: .66rem; } .track-steps li { font-size: .64rem; } .track-rows div { grid-template-columns: 105px 1fr; } }

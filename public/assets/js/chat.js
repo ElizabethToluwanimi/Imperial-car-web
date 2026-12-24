@@ -70,6 +70,8 @@
   const INTENTS = [
     { id: 'greet', k: ['hello', 'hi', 'hey', 'good morning', 'good afternoon', 'good evening', 'how far', 'howdy', 'sup'], strong: true,
       a: () => ({ text: 'Hello! 👋 Welcome to LNK Imperial Logistics. I can help with vehicle hire, freight trucking, car detailing and supply chain services. What do you need today?', chips: ['Hire a vehicle', 'Prices', 'Freight quote', 'Car detailing', 'Location'] }) },
+    { id: 'track', strong: true, k: ['track', 'tracking', 'my booking', 'booking status', 'status of my', 'has my payment', 'is my payment', 'confirmed yet', 'when is my pickup', 'pickup time', 'return time', 'how many hours left', 'time left'],
+      a: () => ({ text: 'You can check your booking anytime on <strong>Track my booking</strong>. Enter your booking reference (e.g. LNK-261224-AB12C) and the phone number you booked with to see your payment status, pickup time, time left on your hire and your receipt.', actions: [A.page('track/index.html', 'Track my booking')] }) },
     { id: 'thanks', k: ['thank', 'thanks', 'thank you', 'ok thanks', 'appreciate'], strong: true,
       a: () => ({ text: 'You’re welcome! Anything else I can help you with?', chips: ['Book a service', 'Talk to a person'] }) },
     { id: 'bye', k: ['bye', 'goodbye', 'see you', 'later'], strong: true, a: () => ({ text: 'Thanks for chatting with LNK Imperial Logistics. Have a great day! 🚗' }) },

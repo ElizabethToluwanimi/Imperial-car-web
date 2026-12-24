@@ -158,7 +158,7 @@ TABS.overview = async panel => {
   const todayCard = `<div class="stats stats--today">
     <a class="stat stat--link" href="#hires"><b>${hires.filter(b => !['on_hire', 'completed'].includes(b.status) && b.preferred_date && b.preferred_date <= today && ['confirmed', 'new', 'under_review'].includes(b.status)).length}</b><span>Cars going out today</span></a>
     <a class="stat stat--link" href="#hires"><b>${hires.filter(b => b.status === 'on_hire').length}</b><span>On hire now</span></a>
-    <a class="stat stat--link" href="#hires"><b>${hires.filter(b => b.status === 'on_hire' && b.return_date && b.return_date <= today).length}</b><span>Due back today / overdue</span></a>
+    <a class="stat stat--link" href="#hires"><b>${hires.filter(b => isDueToday(b, today)).length}</b><span>Due back today / overdue</span></a>
     <a class="stat stat--link stat--money" href="#payments"><b>${ngnWhole(ps.month)}</b><span>Received this month</span></a>
   </div>`;
   panel.innerHTML = `${checkCard}${todayCard}<div class="stats">${BOOKING_STATUSES.map(([s, l], i) => `<div class="stat"><b>${counts[i].count ?? 0}</b><span>${l}</span></div>`).join('')}<div class="stat"><b>${enq.count ?? 0}</b><span>New enquiries</span></div></div>
@@ -332,11 +332,23 @@ async function loadHires() {
   if (error) throw error;
   return data || [];
 }
+// "Due back Tue 26 Dec, 7:30 pm · in 1h 20m" (red when overdue)
+const dueLine = b => {
+  if (b.status === 'on_hire' && b.due_back_at) {
+    const ms = Date.parse(b.due_back_at) - Date.now(), m = Math.abs(Math.round(ms / 60000));
+    const span = m >= 1440 ? `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h` : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+    const when = new Date(b.due_back_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    return `<br><span class="${ms < 0 ? 'due-late' : ms < 2 * 36e5 ? 'due-soon' : 'muted'}">due ${esc(when)} · ${ms < 0 ? `overdue ${span}` : `in ${span}`}</span>`;
+  }
+  if (b.hire_hours) return `<br><span class="muted">${b.hire_hours} hour${b.hire_hours > 1 ? 's' : ''} from handover</span>`;
+  return b.return_date ? `<br><span class="muted">back ${esc(b.return_date)}${b.return_time ? ` ${esc(String(b.return_time).slice(0, 5))}` : ''}</span>` : '';
+};
+const isDueToday = (b, today) => b.status === 'on_hire' && (b.due_back_at ? new Date(b.due_back_at).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }) <= today : (b.return_date && b.return_date <= today));
 const hireRow = (b, actions = '') => `<tr class="click" data-open="${esc(b.reference)}">
   <td class="mono">${esc(b.reference)}</td><td>${esc(b.full_name)}<br><span class="muted">${esc(b.phone)}</span></td>
   <td>${esc(clsName(b.vehicle_category))}${b.assigned_vehicle ? `<br><span class="muted">${esc(b.assigned_vehicle)}</span>` : ''}</td>
   <td>${esc(b.pickup_location || '')}${b.destination ? ` → ${esc(b.destination)}` : ''}</td>
-  <td>${esc(b.preferred_date || '')}${b.preferred_time ? ` ${esc(String(b.preferred_time).slice(0, 5))}` : ''}${b.return_date ? `<br><span class="muted">back ${esc(b.return_date)}</span>` : ''}</td>
+  <td>${esc(b.preferred_date || '')}${b.preferred_time ? ` ${esc(String(b.preferred_time).slice(0, 5))}` : ''}${dueLine(b)}</td>
   <td>${esc(b.driver_name || '—')}</td>
   <td><span class="badge b-${b.status}">${statusLabel(b.status)}</span> ${payBadge(b.payment_status)}</td>
   <td class="nowrap">${actions}</td></tr>`;
@@ -347,7 +359,7 @@ TABS.hires = async panel => {
   const live = all.filter(b => b.status !== 'completed');
   const goingOut = live.filter(b => b.status !== 'on_hire' && b.preferred_date && b.preferred_date <= today && ['confirmed', 'new', 'under_review'].includes(b.status));
   const onHire = all.filter(b => b.status === 'on_hire');
-  const dueBack = onHire.filter(b => b.return_date && b.return_date <= today);
+  const dueBack = onHire.filter(b => isDueToday(b, today));
   const upcoming = live.filter(b => b.status !== 'on_hire' && b.preferred_date > today && b.preferred_date <= in14);
   const done = all.filter(b => b.status === 'completed').sort((a, c) => String(c.returned_at || c.return_date || '').localeCompare(String(a.returned_at || a.return_date || ''))).slice(0, 30);
   const byClass = {};

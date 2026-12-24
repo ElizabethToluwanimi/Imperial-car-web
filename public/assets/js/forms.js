@@ -180,6 +180,9 @@
     const hf = hours && hours.closest('.field');
     const hourly = hire && sel.value === 'Hourly';
     if (hf) { hf.classList.toggle('show', hourly); hours.disabled = !hourly; hours.required = hourly; }
+    const rt = form.elements.return_time, rd = form.elements.return_date, pd = form.elements.preferred_date;
+    if (rt) { const rtf = rt.closest('.field'); rtf.classList.toggle('show', hire && !hourly); rt.disabled = !hire || hourly; }
+    if (hourly && rd && pd && pd.value) rd.value = pd.value;
     if (dest && hire) {
       const needDest = ['other', 'quote'].includes(sel.value);
       dest.required = needDest;
@@ -366,6 +369,15 @@
     });
   }
 
+  // Used by the Track my booking page: show bank details + receipt upload for a booking still awaiting payment
+  window.LNKpaymentBlock = (el, ref, data, quote) => {
+    const info = payInfo(el);
+    if (!info || !info.number) return false;
+    const wa = window.LNK.waLink('hiring', `Hello LNK Imperial Logistics Ltd. My booking reference is ${ref}.`);
+    el.innerHTML = paymentBlock(info, ref, { ...data, _quote: quote }, data.vehicle_label || '');
+    wirePayment(el, ref, data, wa);
+    return true;
+  };
   function successBooking(form, ref, data) {
     const svc = data.service_type;
     const vehicleSel = form.elements.vehicle_category;
@@ -390,7 +402,7 @@
       <p>Thank you, ${esc((data.full_name || '').split(' ')[0])}. ${hire ? 'Your booking has been saved.' : 'Your booking request has been saved.'} Please keep your reference:</p>
       <div class="ref-box">${esc(ref)}</div>
       ${hire && info && info.number ? `${paymentBlock(info, ref, data, vehicleName)}
-      <p class="muted-note"><strong>Your car is booked once we confirm your payment.</strong> You'll then receive your booking receipt at ${esc(data.email)}.</p>`
+      <p class="muted-note"><strong>Your car is booked once we confirm your payment.</strong> You'll then receive your booking receipt at ${esc(data.email)}. You can check your booking anytime on <a href="${window.LNKpageUrl ? window.LNKpageUrl('track/') : '/track/'}?ref=${encodeURIComponent(ref)}">Track my booking</a> with your reference and phone number.</p>`
       : `<p><strong>This is not yet a confirmed booking.</strong> Our team will contact you by ${esc((data.response_method || 'phone').toLowerCase())} to confirm availability, pricing and arrangements. Payment arrangements will be communicated after your request is reviewed.</p>`}
       <div class="btn-row">${hire && info && info.number ? '' : `<a class="btn btn--whatsapp" href="${wa}" target="_blank" rel="noopener">Follow up on WhatsApp</a>`}<a class="btn btn--outline" href="/">Back to home</a></div>
     </div>`;
@@ -445,7 +457,7 @@
       if (form.elements.trip) {
         if (params.get('dest')) form.dataset.wantTrip = params.get('dest').slice(0, 60);
         form.elements.trip.addEventListener('change', () => syncTrip(form));
-        ['preferred_date', 'return_date', 'hire_hours'].forEach(n => { const el = form.elements[n]; if (el) { el.addEventListener('change', () => updatePrice(form)); el.addEventListener('input', () => updatePrice(form)); } });
+        ['preferred_date', 'return_date', 'hire_hours'].forEach(n => { const el = form.elements[n]; if (el) { el.addEventListener('change', () => syncTrip(form)); el.addEventListener('input', () => updatePrice(form)); } });
         loadDbPrices().then(() => fillTrips(form));
       }
       if (svcSel && svcSel.tagName === 'SELECT') svcSel.addEventListener('change', () => renderVehSummary(form));
@@ -488,7 +500,8 @@
         const priceLine = [tripLabel && `Trip: ${tripLabel}`, quote.hours && `${quote.hours} hour${quote.hours > 1 ? 's' : ''}`, quote.days && `${quote.days} day${quote.days > 1 ? 's' : ''}`, quote.kind === 'exact' ? `Website price: ${naira(quote.total)} (${quote.breakdown})` : 'Price: to be confirmed'].filter(Boolean).join(' · ');
         data.notes = [priceLine, data.notes].filter(Boolean).join('\n').slice(0, 2000);
       }
-      delete data.trip; delete data.hire_hours;
+      if (!(quote && quote.hours)) delete data.hire_hours; else data.hire_hours = String(quote.hours);
+      delete data.trip;
       if (kind !== 'contact') {
         const extra = [data.preferred_model && `Preferred model: ${data.preferred_model}`, data.preferred_colour && `Preferred colour: ${data.preferred_colour}`].filter(Boolean).join(' · ');
         if (extra && (data.service_type || form.dataset.fixedService) === 'vehicle-hiring') data.notes = [extra, data.notes].filter(Boolean).join('\n').slice(0, 2000);
